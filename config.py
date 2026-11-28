@@ -92,6 +92,28 @@ async def before_wakeup(speaker, text, source, app):
         #     await speaker.abort_xiaoai()
         #     return "openclaw"
 
+        # --- 示例五：小爱语音直接控制本地播放列表（本地切歌 / 恢复 / 暂停，不走大模型） ---
+        # cmd = (text or "").strip().rstrip("。！？!?,.，")
+        # from core.services.playlist import PlaylistManager
+        # playlist = PlaylistManager.instance()
+        # if playlist.items:
+        #     if cmd in ("下一首", "切歌", "换一首", "播放下一首"):
+        #         await speaker.abort_xiaoai()
+        #         await playlist.next_track()
+        #         return None
+        #     if cmd in ("上一首", "播放上一首"):
+        #         await speaker.abort_xiaoai()
+        #         await playlist.prev_track()
+        #         return None
+        #     if cmd in ("继续放歌", "继续播放", "恢复播放", "继续听歌"):
+        #         await speaker.abort_xiaoai()
+        #         await playlist.resume()
+        #         return None
+        #     if cmd in ("暂停音乐", "暂停放歌", "停止放歌", "停止播放音乐", "别放了"):
+        #         await speaker.abort_xiaoai()
+        #         await playlist.interrupt("xiaoai_pause", speaker.stop_device_audio)
+        #         return None
+
         if text == "召唤龙虾":
             await speaker.abort_xiaoai()
             return "openclaw"  # OpenClaw continuous conversation

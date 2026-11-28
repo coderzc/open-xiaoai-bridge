@@ -308,6 +308,12 @@ curl POST /api/play/text → API Server → SpeakerManager → 小爱音箱
 | ------ | ------------------------ | ------------ |
 | `POST` | `/api/play/text`         | 播放文字（TTS）    |
 | `POST` | `/api/play/url`          | 播放音频链接       |
+| `POST` | `/api/play/urls`         | 播放音频链接列表（自动切歌） |
+| `POST` | `/api/play/next`         | 播放列表下一首      |
+| `POST` | `/api/play/prev`         | 播放列表上一首      |
+| `POST` | `/api/play/resume`       | 恢复暂停/被打断的播放  |
+| `GET`  | `/api/play/queue`        | 获取播放列表状态     |
+| `DELETE` | `/api/play/queue`      | 清空播放列表       |
 | `POST` | `/api/play/file`         | 上传并播放音频文件    |
 | `POST` | `/api/tts/doubao`        | 豆包 TTS 合成并播放 |
 | `GET`  | `/api/tts/doubao_voices` | 获取可用音色列表     |
@@ -328,6 +334,11 @@ curl -X POST http://localhost:9092/api/play/text \
 curl -X POST http://localhost:9092/api/play/url \
   -H "Content-Type: application/json" \
   -d '{"url": "https://example.com/audio.mp3"}'
+
+# 播放音频列表（loop_mode: none | list | single | random）
+curl -X POST http://localhost:9092/api/play/urls \
+  -H "Content-Type: application/json" \
+  -d '{"urls": ["https://example.com/1.mp3", {"url": "https://example.com/2.mp3", "title": "歌名"}], "loop_mode": "list"}'
 
 # 上传音频文件
 curl -X POST http://localhost:9092/api/play/file \
