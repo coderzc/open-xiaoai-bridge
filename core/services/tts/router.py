@@ -5,6 +5,7 @@ import tempfile
 
 import open_xiaoai_server
 
+from core.services.playlist import PlaylistManager
 from core.services.tts.doubao import DoubaoTTS
 from core.services.tts.mlx_audio import MLXAudioTTS
 from core.services.tts.openai import PLAYBACK_SUPPORTED_FORMATS, OpenAITTS
@@ -47,6 +48,11 @@ class TTSRouter:
         log_prefix: str = "TTS",
     ) -> None:
         """Synthesize and play text, falling back to XiaoAI native TTS."""
+        # Agent 回复播报会打断正在播放的音乐（例如 Agent 刚调用 /api/play/urls 后回复“正在播放”）
+        if PlaylistManager.instance().is_playing_active():
+            logger.info(f"[{log_prefix}] Skipping response TTS while playlist playback is active")
+            return
+
         provider = cls.resolve_provider(configured_provider, tts_speaker)
         try:
             if provider == "xiaoai":

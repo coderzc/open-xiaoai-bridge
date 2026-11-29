@@ -27,6 +27,7 @@ open-xiaoai-bridge/
 │   ├── services/
 │   │   ├── speaker.py             # SpeakerManager 音箱硬件控制
 │   │   ├── api_server.py          # HTTP REST API（aiohttp）
+│   │   ├── playlist.py            # PlaylistManager 播放列表状态机（自动切歌 / 中断挂起 / resume）
 │   │   ├── tts/router.py           # 统一 TTS provider 路由与播放
 │   │   ├── audio/
 │   │   │   ├── stream.py          # GlobalStream 全局音频流（多路输入广播）
@@ -217,6 +218,10 @@ HTTP REST API 服务器（aiohttp），端口可配（默认 9092）。
 |------|------|------|
 | `/api/play/text` | POST | 播放文本 |
 | `/api/play/url` | POST | 播放 URL |
+| `/api/play/urls` | POST | 播放 URL 列表（事件驱动自动切歌） |
+| `/api/play/next` / `/api/play/prev` | POST | 播放列表上一首 / 下一首 |
+| `/api/play/resume` | POST | 恢复暂停 / 被打断的播放 |
+| `/api/play/queue` | GET / DELETE | 查询 / 清空播放列表 |
 | `/api/play/file` | POST | 播放本地文件 |
 | `/api/status` | GET | 获取设备状态 |
 | `/api/wakeup` | POST | 唤醒设备 |

@@ -7,6 +7,7 @@ import open_xiaoai_server
 
 from core.ref import get_speaker, set_xiaoai
 from core.services.audio.stream import GlobalStream
+from core.services.playlist import PlaylistManager
 from core.services.speaker import SpeakerManager
 from core.wakeup_session import EventManager
 from core.xiaoai_conversation import XiaoAIConversationController
@@ -249,6 +250,9 @@ class XiaoAI:
                 and isinstance(line.get("header"), dict)
                 and namespace == "AudioPlayer"
             ):
+                if header_name == "Play":
+                    # 小爱自身开始播放媒体，旧播放列表不应再被 resume 接管
+                    PlaylistManager.instance().dispatch_clear()
                 cls.conversation.handle_audio_player_instruction(header_name)
         elif event_type == "playing":
             if not isinstance(event_data, str):
@@ -260,6 +264,7 @@ class XiaoAI:
             playing_status = event_data.lower()
             
             get_speaker().status = playing_status
+            PlaylistManager.instance().dispatch_playing_status(playing_status)
             await cls.conversation.handle_playing_status(
                 playing_status,
                 get_speaker(),

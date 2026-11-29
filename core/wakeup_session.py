@@ -6,6 +6,7 @@ from core.ref import (
     get_speaker,
     get_xiaozhi,
 )
+from core.services.playlist import PlaylistManager
 from core.services.protocols.typing import AbortReason
 from core.utils.config import ConfigManager
 from core.utils.logger import logger
@@ -50,6 +51,18 @@ class WakeupSessionManager:
         await open_xiaoai_server.stop_playing()
         await open_xiaoai_server.start_recording()
 
+    async def _interrupt_device_playback(self, reason: str):
+        """在业务主循环上挂起队列并按顺序停止设备播放。"""
+        loop = self._get_loop()
+        if loop is None or loop is asyncio.get_running_loop():
+            await PlaylistManager.instance().interrupt(reason, self._stop_device_playback)
+            return
+        if not loop.is_running():
+            await self._stop_device_playback()
+            return
+        coro = PlaylistManager.instance().interrupt(reason, self._stop_device_playback)
+        await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(coro, loop))
+
     def on_interrupt(self):
         logger.info("[Wakeup] XiaoAI wakeup — interrupting active sessions")
 
@@ -64,23 +77,58 @@ class WakeupSessionManager:
             xiaozhi.stop_wakeup_session()
 
         # Stop external backend conversations (cancels VAD + stops TTS stream + kills aplay)
-        if self._openclaw_controller and self._openclaw_controller.is_active():
-            self._openclaw_controller.stop()
-        if self._openclaw_task and not self._openclaw_task.done():
-            loop.call_soon_threadsafe(self._openclaw_task.cancel)
-        if self._openai_controller and self._openai_controller.is_active():
-            self._openai_controller.stop()
-        if self._openai_task and not self._openai_task.done():
-            loop.call_soon_threadsafe(self._openai_task.cancel)
-        if self._qwenpaw_controller and self._qwenpaw_controller.is_active():
-            self._qwenpaw_controller.stop()
-        if self._qwenpaw_task and not self._qwenpaw_task.done():
-            loop.call_soon_threadsafe(self._qwenpaw_task.cancel)
+        self._stop_external_sessions(cancel_tasks=True)
 
-        asyncio.run_coroutine_threadsafe(self._stop_device_playback(), loop)
+        if loop and loop.is_running():
+            asyncio.run_coroutine_threadsafe(
+                self._interrupt_device_playback("wakeup_interrupt"), loop
+            )
 
         from core.xiaoai import XiaoAI
         XiaoAI.stop_conversation()
+
+    @staticmethod
+    def _cancel_task_threadsafe(task: asyncio.Task | None) -> bool:
+        """取消任务；任务可能运行在 MainApp.loop 或 XiaoAI.async_loop 上，需投递到其所属 loop。"""
+        if not task or task.done():
+            return False
+        task_loop = task.get_loop()
+        try:
+            running_loop = asyncio.get_running_loop()
+        except RuntimeError:
+            running_loop = None
+        if task_loop is running_loop:
+            task.cancel()
+        elif not task_loop.is_closed():
+            task_loop.call_soon_threadsafe(task.cancel)
+        return True
+
+    def _stop_external_sessions(self, cancel_tasks: bool) -> bool:
+        """停止 OpenClaw / OpenAI / QwenPaw 连续对话，返回是否有会话被停止。"""
+        stopped = False
+        for controller, task in (
+            (self._openclaw_controller, self._openclaw_task),
+            (self._openai_controller, self._openai_task),
+            (self._qwenpaw_controller, self._qwenpaw_task),
+        ):
+            if controller and controller.is_active():
+                controller.stop()
+                stopped = True
+            if cancel_tasks and self._cancel_task_threadsafe(task):
+                stopped = True
+        return stopped
+
+    async def stop_external_conversations(self):
+        """停止外部连续对话（播放媒体前调用，避免音乐被 VAD/ASR 误识别为新一轮对话）。
+
+        有会话被停止时，同时停掉其正在播放的 TTS 并恢复录音通道（KWS 依赖录音）。
+        """
+        if not self._stop_external_sessions(cancel_tasks=True):
+            return
+        try:
+            await self._stop_device_playback()
+        except Exception as exc:
+            logger.debug(f"[Wakeup] Failed to reset device audio after stopping conversation: {exc}")
 
     def on_wakeup(self):
         logger.info("[Wakeup] Wakeup session started")
@@ -270,16 +318,11 @@ class WakeupSessionManager:
             except Exception:
                 pass
 
-        # Stop OpenClaw continuous conversation (also stops its TTS stream)
-        if self._openclaw_controller and self._openclaw_controller.is_active():
-            self._openclaw_controller.stop()
-        if self._openai_controller and self._openai_controller.is_active():
-            self._openai_controller.stop()
-        if self._qwenpaw_controller and self._qwenpaw_controller.is_active():
-            self._qwenpaw_controller.stop()
+        # Stop external backend conversations (also stops their TTS streams)
+        self._stop_external_sessions(cancel_tasks=False)
 
         # Stop all audio playback on the device
-        await self._stop_device_playback()
+        await self._interrupt_device_playback("reset_all_sessions")
 
         logger.debug("[Wakeup] All sessions reset")
 

@@ -1,5 +1,6 @@
 import asyncio
 import os
+import shlex
 from typing import Literal
 
 import open_xiaoai_server
@@ -70,19 +71,19 @@ class SpeakerManager:
 
         if blocking:
             command = (
-                f"miplayer -f '{url}'"
+                f"miplayer -f {shlex.quote(url)}"
                 if url
-                else f"/usr/sbin/tts_play.sh '{text.replace("'", "'\\''") or '你好'}'"
+                else f"/usr/sbin/tts_play.sh {shlex.quote(text or '你好')}"
             )
             res = await self.run_shell(command, timeout=timeout)
             return res.exit_code == 0
 
         if url:
             data = json_encode({"url": url, "type": 1})
-            command = f"ubus call mediaplayer player_play_url '{data}'"
+            command = f"ubus call mediaplayer player_play_url {shlex.quote(data)}"
         else:
             data = json_encode({"text": text or "你好", "save": 0})
-            command = f"ubus call mibrain text_to_speech '{data}'"
+            command = f"ubus call mibrain text_to_speech {shlex.quote(data)}"
 
         res = await self.run_shell(command, timeout=timeout)
         return '"code": 0' in res.stdout if res else False
@@ -161,7 +162,7 @@ class SpeakerManager:
         if not silent:
             data["tts"] = 1
 
-        command = f"ubus call mibrain ai_service '{json_encode(data)}'"
+        command = f"ubus call mibrain ai_service {shlex.quote(json_encode(data))}"
         res = await self.run_shell(command)
         return '"code": 0' in res.stdout
 

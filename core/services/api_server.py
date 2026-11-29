@@ -7,12 +7,13 @@ import asyncio
 import json
 import os
 import tempfile
-from collections.abc import Coroutine
+from collections.abc import Awaitable, Callable, Coroutine
 from typing import Any
 
 import open_xiaoai_server
 from aiohttp import web
 from core.ref import get_speaker, get_xiaoai
+from core.services.playlist import PlaylistManager, SpeakerUnavailableError
 from core.services.tts.doubao import DoubaoTTS
 from core.utils.config import ConfigManager
 from core.utils.logger import logger
@@ -34,6 +35,12 @@ class APIServer:
         """Setup API routes"""
         self.app.router.add_post("/api/play/text", self.handle_play_text)
         self.app.router.add_post("/api/play/url", self.handle_play_url)
+        self.app.router.add_post("/api/play/urls", self.handle_play_urls)
+        self.app.router.add_post("/api/play/next", self.handle_play_next)
+        self.app.router.add_post("/api/play/prev", self.handle_play_prev)
+        self.app.router.add_post("/api/play/resume", self.handle_play_resume)
+        self.app.router.add_get("/api/play/queue", self.handle_get_queue)
+        self.app.router.add_delete("/api/play/queue", self.handle_clear_queue)
         self.app.router.add_post("/api/play/file", self.handle_play_file)
         self.app.router.add_get("/api/status", self.handle_get_status)
         self.app.router.add_post("/api/wakeup", self.handle_wakeup)
@@ -137,11 +144,12 @@ class APIServer:
             {
                 "url": "http://example.com/audio.mp3",  # required
                 "blocking": false,                       # optional, default false
-                "timeout": 60000                         # optional, timeout in ms
+                "timeout": 60000,                        # optional, timeout in ms
+                "exit_conversation": true                # optional, non-blocking only
             }
         """
         try:
-            data = await request.json()
+            data = await self._read_json_object(request)
             url = data.get("url")
 
             if not url:
@@ -150,9 +158,6 @@ class APIServer:
                     status=400
                 )
 
-            blocking = data.get("blocking", False)
-            timeout = data.get("timeout", 10 * 60 * 1000)
-
             speaker = get_speaker()
             if not speaker:
                 return web.json_response(
@@ -160,24 +165,174 @@ class APIServer:
                     status=503
                 )
 
-            if blocking:
+            playlist = PlaylistManager.instance()
+            timeout = data.get("timeout", 10 * 60 * 1000)
+            if data.get("blocking", False):
+                # 单曲播放会替换当前播放列表，避免之后 resume 重新接管旧队列
+                playlist.clear()
                 result = await speaker.play(url=url, blocking=True, timeout=timeout)
                 return web.json_response({"success": result})
-            else:
-                asyncio.create_task(speaker.play(url=url, blocking=False, timeout=timeout))
-                return web.json_response({"success": True, "message": "Playing URL in background"})
+
+            # 在后台起播，接口立即确认请求；单曲仍有播放列表的中断和恢复能力。
+            playlist.play_url_in_background(
+                url,
+                timeout=data.get("timeout"),
+                exit_conversation=bool(data.get("exit_conversation", True)),
+            )
+            return web.json_response(
+                {"success": True, "message": "Playing URL in background"}
+            )
 
         except json.JSONDecodeError:
             return web.json_response(
                 {"success": False, "error": "Invalid JSON"},
                 status=400
             )
+        except ValueError as e:
+            return web.json_response({"success": False, "error": str(e)}, status=400)
+        except SpeakerUnavailableError as e:
+            return web.json_response({"success": False, "error": str(e)}, status=503)
         except Exception as e:
             logger.error(f"[APIServer] Error playing URL: {e}")
             return web.json_response(
                 {"success": False, "error": str(e)},
                 status=500
             )
+
+    @staticmethod
+    async def _read_json_object(
+        request: web.Request,
+        optional: bool = False,
+    ) -> dict[str, Any]:
+        """读取 JSON 对象请求体；optional=True 时允许空请求体。"""
+        if optional and not request.can_read_body:
+            return {}
+        data = await request.json()
+        if not isinstance(data, dict):
+            raise ValueError("Request body must be a JSON object")
+        return data
+
+    async def _run_playlist_action(
+        self,
+        request: web.Request,
+        action: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]],
+        failure_message: str,
+        optional_body: bool = True,
+    ) -> web.Response:
+        """播放列表接口的统一请求解析与错误映射。"""
+        try:
+            data = await self._read_json_object(request, optional=optional_body)
+            status = await action(data)
+        except json.JSONDecodeError:
+            return web.json_response({"success": False, "error": "Invalid JSON"}, status=400)
+        except ValueError as e:
+            return web.json_response({"success": False, "error": str(e)}, status=400)
+        except SpeakerUnavailableError as e:
+            return web.json_response({"success": False, "error": str(e)}, status=503)
+        except Exception as e:
+            logger.error(f"[APIServer] {failure_message}: {e}")
+            return web.json_response({"success": False, "error": str(e)}, status=500)
+
+        if not status.get("started"):
+            return web.json_response(
+                {"success": False, "error": failure_message, "data": status},
+                status=502,
+            )
+        return web.json_response({"success": True, "data": status})
+
+    async def handle_play_urls(self, request: web.Request) -> web.Response:
+        """
+        POST /api/play/urls
+        Play a list of audio URLs with event-driven auto-advance
+
+        Request body:
+            {
+                "urls": ["http://...", {"url": "http://...", "title": "...", "artist": "..."}],
+                "start_index": 0,          # optional (random when omitted in random mode)
+                "loop_mode": "none",       # optional: "none" | "list" | "single" | "random"
+                "announce": "Playing...",  # optional: TTS announcement before playback
+                "exit_conversation": true  # optional: stop active external conversation
+            }
+        """
+
+        async def action(data: dict[str, Any]) -> dict[str, Any]:
+            raw_start_index = data.get("start_index")
+            return await PlaylistManager.instance().play_urls(
+                raw_urls=data.get("urls"),
+                start_index=None if raw_start_index is None else int(raw_start_index),
+                loop_mode=str(data.get("loop_mode", "none")).strip().lower(),
+                announce=data.get("announce"),
+                exit_conversation=bool(data.get("exit_conversation", True)),
+            )
+
+        return await self._run_playlist_action(
+            request, action, "Failed to start playback", optional_body=False
+        )
+
+    async def handle_play_next(self, request: web.Request) -> web.Response:
+        """
+        POST /api/play/next
+        Advance to the next track in the playlist
+
+        Request body (optional): {"announce": "...", "exit_conversation": true}
+        """
+        return await self._run_playlist_action(
+            request,
+            lambda data: PlaylistManager.instance().next_track(
+                announce=data.get("announce"),
+                exit_conversation=bool(data.get("exit_conversation", True)),
+            ),
+            "Failed to start next track",
+        )
+
+    async def handle_play_prev(self, request: web.Request) -> web.Response:
+        """
+        POST /api/play/prev
+        Move to the previous track in the playlist
+
+        Request body (optional): {"announce": "...", "exit_conversation": true}
+        """
+        return await self._run_playlist_action(
+            request,
+            lambda data: PlaylistManager.instance().prev_track(
+                announce=data.get("announce"),
+                exit_conversation=bool(data.get("exit_conversation", True)),
+            ),
+            "Failed to start previous track",
+        )
+
+    async def handle_play_resume(self, request: web.Request) -> web.Response:
+        """
+        POST /api/play/resume
+        Resume paused or interrupted playback and re-arm playlist auto-advance
+
+        Request body (optional): {"exit_conversation": true}
+        """
+        return await self._run_playlist_action(
+            request,
+            lambda data: PlaylistManager.instance().resume(
+                exit_conversation=bool(data.get("exit_conversation", True)),
+            ),
+            "Failed to resume playback",
+        )
+
+    async def handle_get_queue(self, request: web.Request) -> web.Response:
+        """
+        GET /api/play/queue
+        Get current playlist queue status
+        """
+        return web.json_response(
+            {"success": True, "data": PlaylistManager.instance().get_status()}
+        )
+
+    async def handle_clear_queue(self, request: web.Request) -> web.Response:
+        """
+        DELETE /api/play/queue
+        Clear the current playlist queue (current track keeps playing, auto-advance stops)
+        """
+        playlist = PlaylistManager.instance()
+        playlist.clear()
+        return web.json_response({"success": True, "data": playlist.get_status()})
 
     async def handle_play_file(self, request: web.Request) -> web.Response:
         """
@@ -360,7 +515,7 @@ class APIServer:
                     status=503
                 )
 
-            await speaker.stop_device_audio()
+            await PlaylistManager.instance().interrupt("api_interrupt", speaker.stop_device_audio)
             # 停止连续对话
             if xiaoai:
                 xiaoai.stop_conversation()
