@@ -25,16 +25,13 @@ class _VAD:
         # 状态变量
         self.paused = True
         self.thread = None
-        self.speech_count = 0
-        self.silence_count = 0
+        self._state_lock = threading.RLock()
+        self._generation = 0
+        self.target = None  # 检测目标 speech/silence
+        self._reset_state()
 
         self.audio = None
         self.stream = None
-
-        # 暂存的语音片段
-        self.silence_frames = []  # 静音片段
-        self.speech_frames = []  # 语音片段
-        self.target = None  # 检测目标 speech/silence
 
         self.apply_runtime_config()
         self.config_manager.add_reload_listener(self._on_config_reload)
@@ -52,10 +49,11 @@ class _VAD:
 
     def _reset_state(self):
         """重置状态"""
+        self._generation += 1
         self.speech_count = 0
         self.silence_count = 0
-        self.speech_frames = []
-        self.silence_frames = []
+        self.speech_frames = bytearray()
+        self.silence_frames = bytearray()
 
     def start(self):
         """启动VAD检测器"""
@@ -63,46 +61,42 @@ class _VAD:
         
         self._initialize_audio_stream()
 
-        # 启动检测线程
-        self.paused = False
+        # 等待会话恢复检测后再读取音频。
         self.thread = threading.Thread(target=self._detection_loop, daemon=True)
         self.thread.start()
 
     def pause(self):
         """暂停VAD检测"""
-        self.paused = True
-        self._reset_state()
-        self.stream.stop_stream()
+        with self._state_lock:
+            self.paused = True
+            self.target = None
+            self._reset_state()
+            if self.stream is not None:
+                self.stream.stop_stream()
 
     def resume(self, target: str):
         """恢复VAD检测"""
-        self.paused = False
-        self.target = target
-        self._reset_state()
-        self.stream.clear_input()  # discard stale audio + reset read cursor
-        self.stream.start_stream()
+        with self._state_lock:
+            self._reset_state()
+            self.stream.clear_input()
+            self.stream.start_stream()
+            self.target = target
+            self.paused = False
 
     def _handle_speech_frame(self, frames):
         """处理语音帧"""
-        # speech_count/silence_count are measured in samples (int16 => 2 bytes
-        # per sample) so they can be compared against duration_ms * rate / 1000.
-        self.speech_count += len(frames) // 2
         self.silence_count = 0
+        if self.target != "speech":
+            return
 
-        if self.target == "speech":
-            if not self.speech_frames:
-                # 加入静音片段（潜在的语音片段）
-                self.speech_frames.extend(self.silence_frames)
-
-        # 加入语音片段
+        # 每个 int16 样本占两个字节，时长阈值按样本数比较。
+        self.speech_count += len(frames) // 2
+        if not self.speech_frames:
+            self.speech_frames.extend(self.silence_frames)
         self.speech_frames.extend(frames)
 
-        speech_bytes = bytes(self.speech_frames)
-
-        if (
-            self.target == "speech"
-            and self.speech_count > self.min_speech_duration * self.sample_rate / 1000
-        ):
+        if self.speech_count > self.min_speech_duration * self.sample_rate / 1000:
+            speech_bytes = bytes(self.speech_frames)
             self.pause()
             EventManager.on_speech(speech_bytes)
 
@@ -144,7 +138,7 @@ class _VAD:
                 rate=self.sample_rate,
                 input=True,
                 frames_per_buffer=self.frame_size,
-                start=True,
+                start=False,
             )
             return True
         except Exception:
@@ -168,13 +162,15 @@ class _VAD:
     def _detection_loop(self):
         """VAD检测主循环"""
         while True:
-            # 如果暂停或者音频流未初始化，则跳过
-            if self.paused or not self.stream:
+            with self._state_lock:
+                stream = None if self.paused else self.stream
+                if stream is not None:
+                    generation = self._generation
+                    frames = stream.read(self.frame_size)
+
+            if stream is None:
                 time.sleep(0.1)
                 continue
-
-            # 读取缓冲区音频数据
-            frames = self.stream.read(self.frame_size)
             if len(frames) != self.frame_size * 2:
                 time.sleep(0.01)
                 continue
@@ -182,10 +178,13 @@ class _VAD:
             # 检测是否是语音
             speech_prob = Silero.vad(frames, self.sample_rate) or 0
             is_speech = speech_prob >= self.threshold
-            if is_speech:
-                self._handle_speech_frame(frames)
-            else:
-                self._handle_silence_frame(frames)
+            with self._state_lock:
+                # 推理期间会话可能已经暂停或切换，丢弃上一轮的结果。
+                if generation == self._generation:
+                    if is_speech:
+                        self._handle_speech_frame(frames)
+                    else:
+                        self._handle_silence_frame(frames)
 
             time.sleep(0.01)
 

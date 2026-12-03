@@ -368,10 +368,10 @@ class ExternalConversationController:
 
         except asyncio.TimeoutError:
             logger.debug("VAD timeout, no speech detected", module=self.LOG_MODULE)
-            vad.pause()
             return None
 
         finally:
+            vad.pause()
             EventManager.on_speech = original_on_speech
             EventManager.on_silence = original_on_silence
             vad._handle_speech_frame = _orig_handle_speech
@@ -517,8 +517,9 @@ class ExternalConversationController:
             vad.resume("silence")
             await asyncio.wait_for(future, timeout=1)
         except asyncio.TimeoutError:
-            vad.pause()
+            pass
         finally:
+            vad.pause()
             EventManager.on_speech = original_on_speech
             EventManager.on_silence = original_on_silence
 
