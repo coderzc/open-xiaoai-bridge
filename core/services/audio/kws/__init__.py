@@ -6,11 +6,15 @@ import time
 from core.ref import get_app, get_xiaoai, get_xiaozhi, set_kws
 from core.services.audio.kws.sherpa import SherpaOnnx
 from core.services.audio.stream import MyAudio
-from core.services.audio.vad.silero import Silero
+from core.services.audio.vad.silero import create_silero
 from core.services.protocols.typing import AudioConfig, DeviceState
 from core.utils.config import ConfigManager
 from core.utils.logger import logger
 from core.wakeup_session import EventManager
+
+# KWS 必须持有独立的 Silero 实例：VAD 线程常驻运行，同样逐帧调用 Silero，
+# 两者共用同一个实例会互相污染流式状态，导致关键词永远匹配不上。
+_SileroKw = create_silero()
 
 
 class _KWS:
@@ -101,7 +105,7 @@ class _KWS:
                 continue
 
             # 先进行 VAD 检测
-            speech_prob = Silero.vad(frames, self.sample_rate) or 0
+            speech_prob = _SileroKw.vad(frames, self.sample_rate) or 0
             is_speech = speech_prob >= self.vad_threshold
             
             if is_speech:

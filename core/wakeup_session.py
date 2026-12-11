@@ -95,6 +95,17 @@ class WakeupSessionManager:
             def _clear_future(done_future):
                 if self._xiaozhi_future is done_future:
                     self._xiaozhi_future = None
+                # 协程内部抛出的异常不会自动冒泡，这里主动读一次并记录，
+                # 否则会话失败（例如 WS 已被服务端关闭）完全是静默的。
+                if done_future.cancelled():
+                    return
+                exc = done_future.exception()
+                if exc is not None:
+                    logger.error(
+                        f"[Wakeup] XiaoZhi session failed: "
+                        f"{type(exc).__name__}: {exc}",
+                        module="Wakeup",
+                    )
 
             future.add_done_callback(_clear_future)
 

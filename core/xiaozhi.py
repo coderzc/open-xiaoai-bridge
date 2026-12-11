@@ -18,7 +18,7 @@ import threading
 
 import open_xiaoai_server
 
-from core.ref import get_audio_codec, get_speaker, get_vad, set_speech_frames
+from core.ref import get_audio_codec, get_kws, get_speaker, get_vad, set_speech_frames
 from core.services.protocols.protocol import Protocol
 from core.services.protocols.typing import (
     AbortReason,
@@ -347,8 +347,14 @@ class XiaoZhi:
 
     async def send_abort_speaking(self, reason):
         """Send abort speaking command."""
-        if self.protocol:
-            await self.protocol.send_abort_speaking(reason)
+        if not self.protocol:
+            return
+        # 服务端会主动关闭空闲连接，此时直接发送会抛 ConnectionClosedOK，
+        # 把整个唤醒会话直接打死。发送前先确认通道可用。
+        if not await self.protocol.ensure_connected():
+            logger.error("[XiaoZhi] 小智连接不可用，跳过 abort speaking")
+            return
+        await self.protocol.send_abort_speaking(reason)
 
     # Wakeup session
 
@@ -380,8 +386,13 @@ class XiaoZhi:
         vad = get_vad()
         codec = get_audio_codec()
         speaker = get_speaker()
+        kws = get_kws()
 
         try:
+            if kws:
+                # 会话期间暂停 KWS：KWS 与 VAD 读取同一路音频，同时运行会让
+                # 两边的语音判定互相干扰（详见 kws/__init__.py 的 Silero 说明）。
+                kws.pause()
             while True:
                 self.set_device_state(DeviceState.IDLE)
                 await self.send_abort_speaking(AbortReason.ABORT)
@@ -414,6 +425,9 @@ class XiaoZhi:
                     module="XiaoZhi",
                 )
                 set_speech_frames(event_data)
+                if not await self.protocol.ensure_connected():
+                    logger.error("[XiaoZhi] 小智连接不可用，结束本次会话")
+                    return
                 if codec:
                     codec.input_stream.start_stream()
                 await self.send_start_listening(ListeningMode.MANUAL)
@@ -441,6 +455,8 @@ class XiaoZhi:
             logger.debug("Wakeup session cancelled", module="XiaoZhi")
             raise
         finally:
+            if kws:
+                kws.resume()
             if vad:
                 vad.pause()
             self.set_device_state(DeviceState.IDLE)
