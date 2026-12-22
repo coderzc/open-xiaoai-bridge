@@ -239,6 +239,8 @@ impl AppServer {
     }
 
     async fn init(ws_stream: WsStream) {
+        crate::tts::cancel_playback_session();
+        crate::reset_player();
         MessageManager::instance().init(ws_stream).await;
         MessageHandler::<Event>::instance()
             .set_handler(on_event)
