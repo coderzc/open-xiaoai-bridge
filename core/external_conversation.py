@@ -302,81 +302,33 @@ class ExternalConversationController:
     # ---- VAD integration ----
 
     async def _wait_for_speech(self, vad) -> bytes | None:
-        """Use VAD to detect speech and collect complete utterance.
+        """Capture the speech prefix and all subsequent frames through silence."""
+        future = self._loop.create_future()
+        self._vad_future = future
+        recording_frames = []
 
-        Follows the same two-step pattern as the XiaoZhi wakeup session:
-          1. resume("speech") → wait for on_speech (voice detected)
-          2. resume("silence") → keep recording → wait for on_silence (user stopped)
+        def finish():
+            if not future.done():
+                future.set_result(b"".join(recording_frames))
 
-        The audio stream is tapped between step 1 and 2 to capture the
-        full utterance that the VAD does not provide by itself.
-
-        Returns:
-            PCM bytes of captured speech, or None on timeout.
-        """
-        from core.wakeup_session import EventManager
-
-        self._vad_future = self._loop.create_future()
-        recording_frames: list[bytes] = []
-        is_recording = False
-
-        original_on_speech = EventManager.on_speech
-        original_on_silence = EventManager.on_silence
-
-        def _on_speech_hook(speech_buffer: bytes):
-            """Voice detected — save initial buffer, start recording, wait for silence."""
-            nonlocal is_recording
-            recording_frames.append(speech_buffer)
-            is_recording = True
-            logger.debug(f"VAD speech detected, buffer size: {len(speech_buffer)}", module=self.LOG_MODULE)
-            # Now wait for silence to know user stopped speaking
-            vad.resume("silence")
-
-        def _on_silence_hook():
-            """Silence detected — stop recording and resolve."""
-            nonlocal is_recording
-            is_recording = False
-            logger.debug("VAD detected silence, stop recording", module=self.LOG_MODULE)
-            if self._vad_future and not self._vad_future.done():
-                self._loop.call_soon_threadsafe(
-                    self._vad_future.set_result, b"".join(recording_frames)
-                )
-
-        # Tap into VAD's audio stream to record frames while waiting for silence
-        _orig_handle_speech = vad._handle_speech_frame
-        _orig_handle_silence = vad._handle_silence_frame
-
-        def _recording_speech_frame(frames):
-            if is_recording:
-                recording_frames.append(bytes(frames))
-            _orig_handle_speech(frames)
-
-        def _recording_silence_frame(frames):
-            if is_recording:
-                recording_frames.append(bytes(frames))
-            _orig_handle_silence(frames)
-
-        EventManager.on_speech = _on_speech_hook
-        EventManager.on_silence = _on_silence_hook
-        vad._handle_speech_frame = _recording_speech_frame
-        vad._handle_silence_frame = _recording_silence_frame
+        def on_speech(prefix):
+            recording_frames.append(prefix)
+            # Keep the same owner when the detection target changes.
+            vad.resume(
+                "silence", owner=future, on_frame=recording_frames.append,
+                on_silence=lambda: self._loop.call_soon_threadsafe(finish),
+            )
 
         try:
-            vad.resume("speech")
-            result = await asyncio.wait_for(self._vad_future, timeout=self.timeout)
-            return result
-
+            vad.resume("speech", owner=future, on_speech=on_speech)
+            return await asyncio.wait_for(future, timeout=self.timeout)
         except asyncio.TimeoutError:
             logger.debug("VAD timeout, no speech detected", module=self.LOG_MODULE)
             return None
-
         finally:
-            vad.pause()
-            EventManager.on_speech = original_on_speech
-            EventManager.on_silence = original_on_silence
-            vad._handle_speech_frame = _orig_handle_speech
-            vad._handle_silence_frame = _orig_handle_silence
-            self._vad_future = None
+            vad.pause(owner=future)
+            if self._vad_future is future:
+                self._vad_future = None
 
     def _cancel_vad_future(self):
         """Cancel any pending VAD future."""
@@ -497,31 +449,25 @@ class ExternalConversationController:
         Uses VAD silence detection to confirm the speaker has stopped playing.
         If speech is detected (e.g. TTS tail), keeps retrying silence detection.
         """
-        from core.wakeup_session import EventManager
-
         future = self._loop.create_future()
-        original_on_silence = EventManager.on_silence
-        original_on_speech = EventManager.on_speech
+        self._vad_future = future
 
-        def _on_silence():
+        def finish():
             if not future.done():
-                self._loop.call_soon_threadsafe(future.set_result, True)
+                future.set_result(True)
 
-        def _on_speech(_speech_buffer: bytes):
-            # Still hearing sound — switch back to silence detection
-            vad.resume("silence")
-
-        EventManager.on_silence = _on_silence
-        EventManager.on_speech = _on_speech
         try:
-            vad.resume("silence")
+            vad.resume(
+                "silence", owner=future,
+                on_silence=lambda: self._loop.call_soon_threadsafe(finish),
+            )
             await asyncio.wait_for(future, timeout=1)
         except asyncio.TimeoutError:
             pass
         finally:
-            vad.pause()
-            EventManager.on_speech = original_on_speech
-            EventManager.on_silence = original_on_silence
+            vad.pause(owner=future)
+            if self._vad_future is future:
+                self._vad_future = None
 
     # ---- Recording control (physical mute/unmute via remote arecord) ----
 

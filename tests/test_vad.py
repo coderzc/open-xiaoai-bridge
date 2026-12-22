@@ -1,3 +1,4 @@
+import asyncio
 import importlib.util
 import sys
 import unittest
@@ -12,7 +13,7 @@ if str(ROOT) not in sys.path:
 from core.services.audio.stream import GlobalStream
 
 
-class VADTest(unittest.TestCase):
+class VADTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         config = mock.Mock()
         config.get_app_config.return_value = {}
@@ -40,6 +41,67 @@ class VADTest(unittest.TestCase):
         self.addCleanup(self.vad.pause)
         self.speech = b"\x01\x00" * self.vad.frame_size
         self.silence = bytes(len(self.speech))
+
+    def _controller(self):
+        with mock.patch.dict(sys.modules, {
+            "open_xiaoai_server": mock.Mock(),
+            "core.utils.config": mock.Mock(),
+        }):
+            from core.external_conversation import ExternalConversationController
+
+        class Controller(ExternalConversationController):
+            MANAGER = mock.Mock()
+
+        controller = Controller()
+        controller.config = mock.Mock()
+        controller.config.get_app_config.return_value = 5
+        controller._loop = asyncio.get_running_loop()
+        return controller
+
+    def _detect(self, frames, probability):
+        GlobalStream.input(frames)
+        self.model.vad.return_value = probability
+        with mock.patch.object(self.module.time, "sleep", side_effect=StopIteration):
+            with self.assertRaises(StopIteration):
+                self.vad._detection_loop()
+
+    async def test_cancelled_wait_cannot_pause_the_next_recording(self):
+        controller = self._controller()
+        for wait in (controller._wait_for_speech, controller._wait_for_silence):
+            old = asyncio.create_task(wait(self.vad))
+            await asyncio.sleep(0)
+            self.assertFalse(self.vad.paused)
+            # Queue the new owner before the cancelled task executes its cleanup.
+            new = asyncio.create_task(controller._wait_for_speech(self.vad))
+            old.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await old
+            self.assertEqual(self.vad.target, "speech")
+            self.assertIsNotNone(controller._vad_future)
+            for _ in range(8):
+                self._detect(self.speech, 1.0)
+            self.assertEqual(self.vad.target, "silence")
+            self._detect(self.speech, 1.0)
+            for _ in range(16):
+                self._detect(self.silence, 0.0)
+            result = await asyncio.wait_for(new, timeout=1)
+            self.assertEqual(result, self.speech * 9 + self.silence * 16)
+            self.assertTrue(self.vad.paused)
+            self.events.on_speech.assert_not_called()
+            self.events.on_silence.assert_not_called()
+
+    async def test_cancel_during_recording_releases_stream(self):
+        controller = self._controller()
+        task = asyncio.create_task(controller._wait_for_speech(self.vad))
+        await asyncio.sleep(0)
+        for _ in range(8):
+            self._detect(self.speech, 1.0)
+        self.assertEqual(self.vad.target, "silence")
+        controller._cancel_vad_future()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        self.assertFalse(self.vad.stream.is_active())
+        self.assertIsNone(self.vad._on_frame)
 
     def test_start_waits_for_a_session_without_buffering_audio(self):
         self.assertTrue(self.vad.paused)

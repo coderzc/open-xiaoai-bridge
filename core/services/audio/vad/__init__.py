@@ -50,6 +50,10 @@ class _VAD:
     def _reset_state(self):
         """重置状态"""
         self._generation += 1
+        self._owner = None
+        self._on_speech = None
+        self._on_silence = None
+        self._on_frame = None
         self.speech_count = 0
         self.silence_count = 0
         self.speech_frames = bytearray()
@@ -65,21 +69,29 @@ class _VAD:
         self.thread = threading.Thread(target=self._detection_loop, daemon=True)
         self.thread.start()
 
-    def pause(self):
+    def pause(self, *, owner=None):
         """暂停VAD检测"""
         with self._state_lock:
+            if owner is not None and owner is not self._owner:
+                return
             self.paused = True
             self.target = None
             self._reset_state()
             if self.stream is not None:
                 self.stream.stop_stream()
 
-    def resume(self, target: str):
+    def resume(
+        self, target: str, *, owner=None, on_speech=None, on_silence=None, on_frame=None
+    ):
         """恢复VAD检测"""
         with self._state_lock:
             self._reset_state()
             self.stream.clear_input()
             self.stream.start_stream()
+            self._owner = owner
+            self._on_speech = on_speech
+            self._on_silence = on_silence
+            self._on_frame = on_frame
             self.target = target
             self.paused = False
 
@@ -97,8 +109,9 @@ class _VAD:
 
         if self.speech_count > self.min_speech_duration * self.sample_rate / 1000:
             speech_bytes = bytes(self.speech_frames)
+            callback = self._on_speech or EventManager.on_speech
             self.pause()
-            EventManager.on_speech(speech_bytes)
+            callback(speech_bytes)
 
     def _handle_silence_frame(self, frames):
         """处理静音帧"""
@@ -123,8 +136,9 @@ class _VAD:
             self.target == "silence"
             and self.silence_count > self.min_silence_duration * self.sample_rate / 1000
         ):
+            callback = self._on_silence or EventManager.on_silence
             self.pause()
-            EventManager.on_silence()
+            callback()
 
     def _initialize_audio_stream(self):
         """初始化独立的音频流"""
@@ -181,6 +195,8 @@ class _VAD:
             with self._state_lock:
                 # 推理期间会话可能已经暂停或切换，丢弃上一轮的结果。
                 if generation == self._generation:
+                    if self._on_frame is not None:
+                        self._on_frame(frames)
                     if is_speech:
                         self._handle_speech_frame(frames)
                     else:
