@@ -106,7 +106,8 @@ class XiaoZhi:
         from core.services.audio.vad import VAD
         VAD.pause()
 
-        if self._audio_codec:
+        # Entering LISTENING must preserve PCM captured during the handshake.
+        if self._audio_codec and state != DeviceState.LISTENING:
             self._audio_codec.stop_streams()
 
         if state == DeviceState.LISTENING:
@@ -421,13 +422,18 @@ class XiaoZhi:
                     f"VAD detected speech, buffer size: {len(event_data or b'')}",
                     module="XiaoZhi",
                 )
-                set_speech_frames(event_data)
-                if not await self.protocol.ensure_connected():
-                    logger.error("[XiaoZhi] 小智连接不可用，结束本次会话")
-                    return
+                # Capture immediately while IDLE prevents the encoder from draining PCM.
                 if codec:
                     codec.input_stream.start_stream()
-                await self.send_start_listening(ListeningMode.MANUAL)
+                try:
+                    ready = await asyncio.wait_for(self._prepare_listening(), timeout=10)
+                except asyncio.TimeoutError:
+                    logger.error("[XiaoZhi] Timed out buffering speech during reconnect")
+                    return
+                if not ready:
+                    logger.error("[XiaoZhi] Could not reconnect for speech capture")
+                    return
+                set_speech_frames(event_data)
                 self.set_device_state(DeviceState.LISTENING)
 
                 # Wait for silence
@@ -459,6 +465,13 @@ class XiaoZhi:
             self.set_device_state(DeviceState.IDLE)
             self._vad_future = None
             self._tts_stop_future = None
+
+    async def _prepare_listening(self):
+        """Bound the capture backlog to ten seconds of 16 kHz mono PCM."""
+        if not await self.protocol.ensure_connected():
+            return False
+        await self.send_start_listening(ListeningMode.MANUAL)
+        return True
 
     async def _wait_vad_event(self, timeout=None):
         """Wait for a VAD event (speech/silence)."""
