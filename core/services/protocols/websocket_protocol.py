@@ -28,6 +28,7 @@ class WebsocketProtocol(Protocol):
         self._handler_task = None
         self._heartbeat_task = None
         self._connect_lock = None
+        self._closed = False
         self.WEBSOCKET_URL = self.config.get_config("NETWORK.WEBSOCKET_URL")
         self.WEBSOCKET_ACCESS_TOKEN = self.config.get_config(
             "NETWORK.WEBSOCKET_ACCESS_TOKEN"
@@ -105,12 +106,10 @@ class WebsocketProtocol(Protocol):
             # 等待服务器hello响应
             try:
                 await asyncio.wait_for(self.hello_received.wait(), timeout=10.0)
+                if self.websocket.state is not State.OPEN or self._handler_task.done():
+                    return False
                 self.connected = True
                 logger.info(f"[xiaozhi-esp32-server] 连接 {self.WEBSOCKET_URL} 成功")
-                # 心跳负责空闲期的保活。此前只有 open_audio_channel() 会启动它，
-                # 而 open_audio_channel() 唯一的调用点在 heartbeat 自己的异常分支里，
-                # 相当于两边互相等待，保活从未真正生效。
-                self._ensure_heartbeat()
                 return True
             except asyncio.TimeoutError:
                 if self.on_network_error:
@@ -190,8 +189,9 @@ class WebsocketProtocol(Protocol):
         return self.websocket.state is State.OPEN
 
     async def open_audio_channel(self):
+        self._closed = False
         self._ensure_heartbeat()
-        await self.connect()
+        return await self.ensure_connected()
 
     def _ensure_heartbeat(self):
         """启动心跳任务（幂等）。"""
@@ -213,6 +213,8 @@ class WebsocketProtocol(Protocol):
         可以避免把消息发到一个已经失效的 socket 上，进而抛出 ConnectionClosedOK
         终止整个会话。
         """
+        if self._closed:
+            return False
         if self.is_audio_channel_opened():
             return True
 
@@ -222,19 +224,25 @@ class WebsocketProtocol(Protocol):
                 return True
 
             for i in range(attempts):
+                if self._closed:
+                    return False
                 logger.info(
                     f"[xiaozhi-esp32-server] 连接不可用，尝试重连 ({i + 1}/{attempts})"
                 )
                 try:
-                    if await self.connect():
+                    if await self.connect() and not self._closed:
                         logger.info("[xiaozhi-esp32-server] 重连成功")
                         return True
+                except asyncio.CancelledError:
+                    await self._close_websocket()
+                    raise
                 except Exception as exc:
                     logger.error(
                         f"[xiaozhi-esp32-server] 重连失败: "
                         f"{type(exc).__name__}: {exc}"
                     )
-                if i + 1 < attempts:
+                await self._close_websocket()
+                if i + 1 < attempts and not self._closed:
                     await asyncio.sleep(min(2**i, 8))
         return False
 
@@ -280,41 +288,28 @@ class WebsocketProtocol(Protocol):
             if self.on_network_error:
                 self.on_network_error(f"处理服务器响应失败: {str(e)}")
 
-    _reconnect_attempts = 0
-
     async def close_audio_channel(self):
-        """关闭音频通道"""
-        if self.websocket:
-            try:
-                await self.websocket.close()
-                self.websocket = None
-                self.connected = False
-                if self.on_audio_channel_closed:
-                    await self._invoke_callback(self.on_audio_channel_closed)
-            except Exception:
-                pass
-
-        self._reconnect_attempts += 1
-        delay = min(5 * (2 ** (self._reconnect_attempts - 1)), 60)
-        logger.info(
-            f"[xiaozhi-esp32-server] {self.WEBSOCKET_URL} 通道被关闭, "
-            f"{delay}s 后尝试重连 (第 {self._reconnect_attempts} 次)..."
-        )
-        await asyncio.sleep(delay)
-        success = await self.connect()
-        if success:
-            self._reconnect_attempts = 0
+        """Stop retries and close the channel without scheduling a reconnect."""
+        self._closed = True
+        task = self._heartbeat_task
+        if task and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        async with self._get_connect_lock():
+            await self._close_websocket()
 
     async def heartbeat(self):
-        while True:
-            if self.websocket and get_xiaozhi().device_state == DeviceState.IDLE:
+        while not self._closed:
+            await asyncio.sleep(1)
+            if self._get_connect_lock().locked():
+                continue
+            if get_xiaozhi().device_state != DeviceState.IDLE:
+                continue
+            if self.is_audio_channel_opened():
                 try:
                     await self.websocket.ping()
-                except Exception:
-                    logger.error(
-                        "发送心跳失败，准备重连",
-                        module="xiaozhi-esp32-server",
-                    )
-                    # 发送心跳失败，重新连接
-                    await self.ensure_connected()
-            await asyncio.sleep(1)
+                    continue
+                except Exception as exc:
+                    logger.error(f"[XiaoZhi] Heartbeat failed: {exc}")
+            if not await self.ensure_connected():
+                await asyncio.sleep(5)

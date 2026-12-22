@@ -137,7 +137,7 @@ class XiaoZhi:
         self.protocol.on_audio_channel_opened = self._on_audio_channel_opened
         self.protocol.on_audio_channel_closed = self._on_audio_channel_closed
 
-        return await self.protocol.connect()
+        return await self.protocol.open_audio_channel()
 
     async def disconnect(self):
         """Disconnect from XiaoZhi server."""
@@ -166,12 +166,9 @@ class XiaoZhi:
 
     def _on_network_error(self, message):
         """Handle network error."""
-        self.set_device_state(DeviceState.IDLE)
-        if self.device_state != DeviceState.CONNECTING:
+        logger.error(f"[XiaoZhi] {message}")
+        if self.device_state == DeviceState.CONNECTING:
             self.set_device_state(DeviceState.IDLE)
-            asyncio.run_coroutine_threadsafe(
-                self.disconnect(), self._app.loop
-            )
 
     def _on_incoming_audio(self, data):
         """Handle incoming audio."""
@@ -200,13 +197,13 @@ class XiaoZhi:
 
     def _on_audio_channel_opened(self):
         """Handle audio channel opened."""
-        self.set_device_state(DeviceState.IDLE)
+        if self.device_state == DeviceState.CONNECTING:
+            self.set_device_state(DeviceState.IDLE)
 
     def _on_audio_channel_closed(self):
-        """Handle audio channel closed."""
-        self.set_device_state(DeviceState.IDLE)
-        if self._audio_codec:
-            self._audio_codec.stop_streams()
+        # An idle session may still be waiting for speech or buffering audio.
+        if self.device_state != DeviceState.IDLE:
+            self.set_device_state(DeviceState.IDLE)
 
     # JSON message handlers
 
