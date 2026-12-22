@@ -145,6 +145,31 @@ class VADTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.vad.paused)
         self.assertFalse(self.vad.speech_frames)
 
+    def test_short_noise_cannot_extend_pre_roll_past_one_second(self):
+        self.vad.resume("speech")
+        self.vad._handle_speech_frame(self.speech)
+        for _ in range(312):
+            self.vad._handle_silence_frame(self.silence)
+        self.assertFalse(self.vad.speech_frames)
+        self.assertEqual(len(self.vad.silence_frames), 2 * self.vad.sample_rate)
+        for _ in range(8):
+            self.vad._handle_speech_frame(self.speech)
+        self.events.on_speech.assert_called_once_with(
+            bytes(2 * self.vad.sample_rate) + self.speech * 8
+        )
+
+    def test_recent_short_speech_is_preserved_once_in_pre_roll(self):
+        self.vad.resume("speech")
+        for _ in range(3):
+            self.vad._handle_silence_frame(self.silence)
+            self.vad._handle_speech_frame(self.speech)
+        self.vad._handle_silence_frame(self.silence)
+        for _ in range(8):
+            self.vad._handle_speech_frame(self.speech)
+        self.events.on_speech.assert_called_once_with(
+            (self.silence + self.speech) * 3 + self.silence + self.speech * 8
+        )
+
     def test_resume_discards_a_frame_from_the_previous_session(self):
         self.vad.resume("speech")
         GlobalStream.input(self.speech)

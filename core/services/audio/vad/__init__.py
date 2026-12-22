@@ -121,16 +121,13 @@ class _VAD:
         self.speech_count = 0
 
         if self.target == "speech":
-            if not self.speech_frames:
-                # 如果之前没有语音片段，则将当前帧加入静音片段
-                self.silence_frames.extend(frames)
-                # 确保静音片段长度不超过 1s
-                self.silence_frames = self.silence_frames[
-                    -1 * 1 * 2 * self.sample_rate :
-                ]
-            else:
-                # 如果之前有语音片段，则将当前帧加入语音片段
-                self.speech_frames.extend(frames)
+            if self.speech_frames:
+                # A rejected candidate already contains the preceding pre-roll.
+                self.silence_frames = self.speech_frames
+                self.speech_frames = bytearray()
+            self.silence_frames.extend(frames)
+            # Keep at most one second of mono int16 audio.
+            del self.silence_frames[: -2 * self.sample_rate]
 
         if (
             self.target == "silence"
