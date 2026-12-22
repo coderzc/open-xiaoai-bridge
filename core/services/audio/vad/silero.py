@@ -5,14 +5,20 @@ from core.utils.file import get_model_file_path
 from core.utils.logger import logger
 
 
+def _load_session():
+    opts = ort.SessionOptions()
+    opts.inter_op_num_threads = 1
+    opts.intra_op_num_threads = 1
+    return ort.InferenceSession(
+        get_model_file_path("silero_vad.onnx"),
+        providers=["CPUExecutionProvider"],
+        sess_options=opts,
+    )
+
+
 class OnnxWrapper:
-    def __init__(self, path):
-        opts = ort.SessionOptions()
-        opts.inter_op_num_threads = 1
-        opts.intra_op_num_threads = 1
-        self.session = ort.InferenceSession(
-            path, providers=["CPUExecutionProvider"], sess_options=opts
-        )
+    def __init__(self, session):
+        self.session = session
         self.reset_states()
         self.sample_rates = [8000, 16000]
 
@@ -86,10 +92,8 @@ class OnnxWrapper:
 
 
 class _Silero:
-    def __init__(self) -> None:
-        self.model = OnnxWrapper(
-            path=get_model_file_path("silero_vad.onnx"),
-        )
+    def __init__(self, session) -> None:
+        self.model = OnnxWrapper(session)
 
     def vad(self, frames, sample_rate):
         try:
@@ -116,7 +120,9 @@ def create_silero() -> _Silero:
     可信。因此需要与 ``Silero`` 并行运行的场景（例如 KWS 与 VAD 同时工作）
     必须各自持有一个独立实例。
     """
-    return _Silero()
+    return _Silero(_session)
 
 
-Silero = _Silero()
+# Only the inference session is shared. Each stream owns its recurrent state.
+_session = _load_session()
+Silero = create_silero()
