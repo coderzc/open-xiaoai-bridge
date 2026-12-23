@@ -1,5 +1,6 @@
 import asyncio
 import json
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -8,7 +9,7 @@ from unittest.mock import AsyncMock, Mock, call, patch
 from aiohttp import web
 
 from config import APP_CONFIG
-from core.t3_code import T3CodeError, run_voice_task
+from core.t3_code import T3CodeError, mcp_url, run_voice_task
 from core.t3_code_conversation import T3CodeConversationController
 from core.wakeup_session import WakeupSessionManager
 
@@ -136,7 +137,41 @@ class T3CodeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([name for name, _ in self.calls], ["t3_thread_launch"])
 
 
+class T3McpUrlTests(unittest.TestCase):
+    def resolve(self, url):
+        with patch.dict(APP_CONFIG, {"t3_code": {"mcp_url": url}}):
+            return mcp_url()
+
+    def test_accepts_https_loopback_and_lan_http(self):
+        for url in (
+            "https://t3.example/mcp",
+            "http://127.0.0.1:3773/mcp",
+            "http://localhost:3773/mcp",
+            "http://192.168.1.20:3773/mcp",
+            "http://10.0.0.8:3773/mcp/",
+            "http://172.20.1.5:3773/mcp",
+            "http://100.64.0.10:3773/mcp",
+            "http://[fd00::10]:3773/mcp",
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(self.resolve(url), url.rstrip("/"))
+
+    def test_rejects_plain_http_to_public_or_named_hosts(self):
+        for url in (
+            "http://8.8.8.8:3773/mcp",
+            "http://t3.example/mcp",
+            "http://192.168.1.20:3773/other",
+            "ftp://192.168.1.20/mcp",
+        ):
+            with self.subTest(url=url), self.assertRaises(T3CodeError):
+                self.resolve(url)
+
+
 class T3VoiceRoutingTests(unittest.IsolatedAsyncioTestCase):
+    def use_input_mode(self, mode):
+        settings = {**APP_CONFIG.get("t3_code", {}), "input_mode": mode}
+        self.enterContext(patch.dict(APP_CONFIG, {"t3_code": settings}))
+
     async def test_native_voice_command_dispatches_only_when_enabled(self):
         speaker = AsyncMock()
         app = Mock()
@@ -185,7 +220,44 @@ class T3VoiceRoutingTests(unittest.IsolatedAsyncioTestCase):
         app.start_t3_conversation.assert_called_once_with()
         app.submit_t3_voice_task.assert_not_called()
 
+    async def test_continuous_turns_use_local_asr_by_default(self):
+        self.use_input_mode("local_asr")
+        manager = WakeupSessionManager()
+        speaker = AsyncMock()
+        controller = T3CodeConversationController()
+        texts = iter(["检查测试", "解释结果", "再见"])
+        asr_module = Mock()
+        asr_module.ASRService.asr.side_effect = lambda *_, **__: next(texts)
+
+        with (
+            patch("core.t3_code_conversation.T3CodeConversationController", return_value=controller),
+            patch("core.t3_code_conversation.get_speaker", return_value=speaker),
+            patch("core.external_conversation.get_speaker", return_value=speaker),
+            patch("core.external_conversation.get_vad", return_value=Mock()),
+            patch.dict(sys.modules, {"core.services.audio.asr": asr_module}),
+            patch("core.t3_code_conversation.run_voice_task", new_callable=AsyncMock) as run,
+            patch.object(controller, "_wait_for_speech", AsyncMock(return_value=b"pcm")),
+            patch.object(controller, "_wait_for_silence", new_callable=AsyncMock),
+            patch.object(controller, "_stop_recording", new_callable=AsyncMock),
+            patch.object(controller, "_start_recording", new_callable=AsyncMock),
+            patch.object(controller, "_play_notify", new_callable=AsyncMock),
+            patch.object(controller, "_play_send_sound", new_callable=AsyncMock),
+            patch.object(controller, "_call_after_wakeup", new_callable=AsyncMock) as exit_hook,
+        ):
+            run.side_effect = ["测试通过", "没有失败项"]
+            await asyncio.wait_for(manager.start_t3_conversation(), timeout=2)
+        self.assertFalse(controller.uses_xiaoai_asr())
+        self.assertEqual(run.await_args_list, [call("检查测试"), call("解释结果")])
+        self.assertEqual(speaker.play.await_args_list, [
+            call(text="测试通过", blocking=True, timeout=30000),
+            call(text="没有失败项", blocking=True, timeout=30000),
+        ])
+        speaker.wake_up.assert_not_awaited()
+        exit_hook.assert_awaited_once()
+        self.assertFalse(controller.is_active())
+
     async def test_continuous_turns_use_native_asr_until_exit(self):
+        self.use_input_mode("xiaoai_asr")
         manager = WakeupSessionManager()
         speaker = AsyncMock()
         controller = T3CodeConversationController()
@@ -219,6 +291,7 @@ class T3VoiceRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(manager._t3_conversation_task)
 
     async def test_interrupt_cancels_pending_t3_reply(self):
+        self.use_input_mode("xiaoai_asr")
         manager = WakeupSessionManager()
         controller = T3CodeConversationController()
         awaiting_reply = asyncio.Event()

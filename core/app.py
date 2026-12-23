@@ -124,6 +124,13 @@ class MainApp:
             return self.xiaozhi.protocol
         return None
 
+    def _t3_uses_local_asr(self) -> bool:
+        """T3 Code continuous conversation needs local VAD/ASR unless it uses XiaoAI native ASR."""
+        if not str(self.config.get_app_config("t3_code.mcp_url", "") or "").strip():
+            return False
+        mode = str(self.config.get_app_config("t3_code.input_mode", "local_asr") or "")
+        return mode.strip().lower() != "xiaoai_asr"
+
     def run(self, enable_api_server: bool = False):
         """Start the main application.
 
@@ -163,6 +170,8 @@ class MainApp:
                 == "local_asr"
             ):
                 local_asr_backends.append("QwenPaw")
+            if self._t3_uses_local_asr():
+                local_asr_backends.append("T3 Code")
             if local_asr_backends:
                 raise RuntimeError(
                     "Audio input is disabled (AUDIO_INPUT_ENABLE=false) but "
@@ -220,6 +229,7 @@ class MainApp:
             or self._enable_openclaw
             or self._enable_openai
             or self._enable_qwenpaw
+            or self._t3_uses_local_asr()
         ):
             # Check audio input via env var (same as Rust), default True
             # Supports: "true"/"false", "1"/"0", "yes"/"no", "on"/"off"

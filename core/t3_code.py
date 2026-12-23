@@ -3,6 +3,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 from getpass import getpass
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -32,17 +33,34 @@ def setting(key):
     return config.get(key, "").strip()
 
 
+_CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
+
+
+def is_local_network_host(hostname):
+    """Plain HTTP is allowed only for localhost and private/LAN IP literals (incl. Tailscale 100.64/10)."""
+    if hostname == "localhost":
+        return True
+    try:
+        address = ipaddress.ip_address(hostname or "")
+    except ValueError:
+        return False
+    return (
+        address.is_loopback or address.is_private or address.is_link_local
+        or (address.version == 4 and address in _CGNAT_NETWORK)
+    )
+
+
 def mcp_url():
     url = setting("mcp_url").rstrip("/")
     parsed = urlsplit(url)
     secure = parsed.scheme == "https" or (
-        parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+        parsed.scheme == "http" and is_local_network_host(parsed.hostname)
     )
     if (
         not secure or not parsed.hostname or not parsed.path.endswith("/mcp")
         or parsed.username is not None or parsed.query or parsed.fragment
     ):
-        raise T3CodeError("t3_code.mcp_url must be an HTTPS /mcp URL or a loopback HTTP /mcp URL")
+        raise T3CodeError("t3_code.mcp_url must be an HTTPS /mcp URL, or an HTTP /mcp URL on localhost or a LAN IP")
     return url
 
 

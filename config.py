@@ -299,6 +299,10 @@ APP_CONFIG = {
     },
     "t3_code": {
         "mcp_url": "",
+        # 连续对话（召唤 T3）的语音输入方式：
+        #   - "local_asr": 本地 VAD + SherpaASR（需要 core/models 下的模型）
+        #   - "xiaoai_asr": 接管小爱原生 ASR 结果
+        "input_mode": "local_asr",
         "project_id": "",
         "thread_id": "",
         "worktree_base": "",
