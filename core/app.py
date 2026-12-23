@@ -41,6 +41,7 @@ class MainApp:
         enable_openclaw: bool = False,
         enable_openai: bool = False,
         enable_qwenpaw: bool = False,
+        enable_t3: bool = False,
     ):
         """Get singleton instance.
 
@@ -48,6 +49,7 @@ class MainApp:
             enable_xiaozhi: Whether to enable XiaoZhi AI connection (default: True)
             enable_openclaw: Whether to enable OpenClaw connection (default: False)
             enable_qwenpaw: Whether to enable QwenPaw connection (default: False)
+            enable_t3: Whether to enable T3 Code voice commands (default: False)
         """
         if cls._instance is None:
             cls._instance = MainApp(
@@ -55,6 +57,7 @@ class MainApp:
                 enable_openclaw=enable_openclaw,
                 enable_openai=enable_openai,
                 enable_qwenpaw=enable_qwenpaw,
+                enable_t3=enable_t3,
             )
         return cls._instance
 
@@ -64,6 +67,7 @@ class MainApp:
         enable_openclaw: bool = False,
         enable_openai: bool = False,
         enable_qwenpaw: bool = False,
+        enable_t3: bool = False,
     ):
         """Initialize the main application.
 
@@ -71,6 +75,7 @@ class MainApp:
             enable_xiaozhi: Whether to enable XiaoZhi AI connection
             enable_openclaw: Whether to enable OpenClaw connection
             enable_qwenpaw: Whether to enable QwenPaw connection
+            enable_t3: Whether to enable T3 Code voice commands
         """
         if MainApp._instance is not None:
             raise Exception("MainApp is singleton, use instance() to get instance")
@@ -84,6 +89,7 @@ class MainApp:
         self._enable_openclaw = enable_openclaw
         self._enable_openai = enable_openai
         self._enable_qwenpaw = enable_qwenpaw
+        self._enable_t3 = enable_t3
 
         # Device state
         self.device_state = DeviceState.IDLE
@@ -124,6 +130,19 @@ class MainApp:
             return self.xiaozhi.protocol
         return None
 
+    def is_t3_enabled(self) -> bool:
+        """T3 Code voice commands need T3_ENABLE and a configured MCP URL."""
+        return self._enable_t3 and bool(
+            str(self.config.get_app_config("t3_code.mcp_url", "") or "").strip()
+        )
+
+    def _t3_uses_local_asr(self) -> bool:
+        """T3 Code continuous conversation needs local VAD/ASR unless it uses XiaoAI native ASR."""
+        if not self.is_t3_enabled():
+            return False
+        mode = str(self.config.get_app_config("t3_code.input_mode", "local_asr") or "")
+        return mode.strip().lower() != "xiaoai_asr"
+
     def run(self, enable_api_server: bool = False):
         """Start the main application.
 
@@ -163,6 +182,8 @@ class MainApp:
                 == "local_asr"
             ):
                 local_asr_backends.append("QwenPaw")
+            if self._t3_uses_local_asr():
+                local_asr_backends.append("T3 Code")
             if local_asr_backends:
                 raise RuntimeError(
                     "Audio input is disabled (AUDIO_INPUT_ENABLE=false) but "
@@ -201,6 +222,11 @@ class MainApp:
         if self._enable_qwenpaw:
             QwenPawManager.initialize_from_config()
             asyncio.run_coroutine_threadsafe(QwenPawManager.connect(), self.loop)
+        if self._enable_t3:
+            if self.is_t3_enabled():
+                asyncio.run_coroutine_threadsafe(self._check_t3_connection(), self.loop)
+            else:
+                logger.warning("[T3 Code] T3_ENABLE is set but t3_code.mcp_url is empty, voice commands disabled")
 
         # Start API Server if enabled
         if self._enable_api_server:
@@ -220,6 +246,7 @@ class MainApp:
             or self._enable_openclaw
             or self._enable_openai
             or self._enable_qwenpaw
+            or self._t3_uses_local_asr()
         ):
             # Check audio input via env var (same as Rust), default True
             # Supports: "true"/"false", "1"/"0", "yes"/"no", "on"/"off"
@@ -256,6 +283,7 @@ class MainApp:
                     )
                     == "local_asr"
                 )
+                or self._t3_uses_local_asr()
             ):
                 from core.services.audio.asr import ASRService
 
@@ -429,6 +457,21 @@ class MainApp:
             task.add_done_callback(self._t3_voice_tasks.discard)
 
         self.loop.call_soon_threadsafe(start_task)
+
+    async def _check_t3_connection(self):
+        """Verify the T3 Code endpoint and credentials once at startup."""
+        from core.t3_code import check_connection
+
+        mode = self.config.get_app_config("t3_code.input_mode", "local_asr")
+        try:
+            endpoint = await check_connection()
+        except Exception as exc:
+            logger.warning(
+                f"[T3 Code] Startup check failed ({type(exc).__name__}: {exc}); "
+                "run `uv run python -m core.t3_code` to authorize if needed"
+            )
+            return
+        logger.info(f"[T3 Code] Connected to {endpoint} (input_mode={mode})")
 
     async def _run_t3_voice_task(self, prompt, speaker):
         from core.t3_code import run_voice_task

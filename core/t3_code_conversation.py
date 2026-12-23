@@ -1,4 +1,6 @@
-"""Continuous T3 Code conversation using the speaker's native ASR."""
+"""Continuous T3 Code conversation (local VAD + ASR by default, or XiaoAI native ASR)."""
+
+import asyncio
 
 from core.external_conversation import ExternalConversationController
 from core.ref import get_speaker
@@ -20,6 +22,15 @@ class T3ConversationBackend:
             logger.warning(f"Remote request failed: {type(exc).__name__}", module="T3 Code Conv")
             return "暂时无法获取 T3 Code 的回复，请打开任务线程查看。"
 
+    # local_asr mode: submit without blocking, play the send sound, then wait for the reply
+    @classmethod
+    async def _send_and_track(cls, text):
+        return asyncio.ensure_future(cls.send(text, wait_response=True))
+
+    @staticmethod
+    async def _wait_response(pending):
+        return await pending
+
 
 class T3CodeConversationController(ExternalConversationController):
     CONFIG_PREFIX = "t3_code"
@@ -27,10 +38,6 @@ class T3CodeConversationController(ExternalConversationController):
     LOG_MODULE = "T3 Code Conv"
     WAKEUP_SOURCE = "t3_code"
     MANAGER = T3ConversationBackend
-
-    @property
-    def input_mode(self):
-        return self.XIAOAI_ASR_INPUT
 
     async def _play_tts(self, text):
         speaker = get_speaker()
