@@ -29,7 +29,7 @@ _thread_creation_lock = asyncio.Lock()
 
 def setting(key):
     config = ensure_config_module_loaded().APP_CONFIG.get("t3_code", {})
-    return (config.get(key) or os.environ.get(f"T3_CODE_{key.upper()}", "")).strip()
+    return config.get(key, "").strip()
 
 
 def mcp_url():

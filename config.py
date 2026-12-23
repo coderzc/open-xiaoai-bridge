@@ -1,5 +1,4 @@
 import asyncio
-import os
 import re
 import socket
 import subprocess
@@ -88,7 +87,7 @@ async def before_wakeup(speaker, text, source, app):
         return None
 
     if source == "xiaoai":
-        t3_url = APP_CONFIG.get("t3_code", {}).get("mcp_url") or os.environ.get("T3_CODE_MCP_URL", "")
+        t3_url = APP_CONFIG.get("t3_code", {}).get("mcp_url", "")
         if t3_url.strip():
             t3_command = re.match(r"^让\s*(?:T\s*3(?:\s*Code)?|提三)\s*[，,:：]?\s*(.*)$", text.strip(), re.I)
             if t3_command:

@@ -1,6 +1,5 @@
 import asyncio
 import json
-import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -30,13 +29,13 @@ class T3CodeTests(unittest.IsolatedAsyncioTestCase):
         directory = self.enterContext(TemporaryDirectory())
         path = Path(directory) / "t3.json"
         path.write_text(json.dumps({"url": url, "access_token": "test-token"}))
-        self.enterContext(patch.dict(os.environ, {
-            "T3_CODE_MCP_URL": url,
-            "T3_CODE_PROJECT_ID": "project-1",
-            "T3_CODE_THREAD_ID": "",
-            "T3_CODE_AUTH_FILE": str(path),
-            "T3_CODE_WORKTREE_BASE": "origin/main",
-        }))
+        self.settings = {
+            "mcp_url": url,
+            "project_id": "project-1",
+            "auth_file": str(path),
+            "worktree_base": "origin/main",
+        }
+        self.enterContext(patch.dict(APP_CONFIG, {"t3_code": self.settings}))
 
     async def handle_rpc(self, request):
         self.assertEqual(request.headers["Authorization"], "Bearer test-token")
@@ -83,24 +82,11 @@ class T3CodeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("等待你确认", await run_voice_task("检查测试", AsyncMock()))
         self.assertEqual(len(self.calls), 2)
 
-    async def test_config_file_values_take_precedence(self):
-        settings = {
-            "mcp_url": os.environ["T3_CODE_MCP_URL"],
-            "auth_file": os.environ["T3_CODE_AUTH_FILE"],
-            "project_id": "configured-project",
-        }
-        with (
-            patch.dict(APP_CONFIG, {"t3_code": settings}),
-            patch.dict(os.environ, {"T3_CODE_MCP_URL": "https://other.example/mcp", "T3_CODE_AUTH_FILE": ""}),
-        ):
-            self.assertEqual(await run_voice_task("检查测试", AsyncMock()), "测试通过")
-        self.assertEqual(self.calls[0][1]["projectId"], "configured-project")
-
     async def test_fixed_thread_queues_new_turn_without_project(self):
         self.next_wait = [
             {"runId": "run-1", "status": "completed", "output": {"summary": "测试通过"}},
         ]
-        with patch.dict(os.environ, {"T3_CODE_THREAD_ID": "fixed-thread", "T3_CODE_PROJECT_ID": ""}):
+        with patch.dict(self.settings, {"thread_id": "fixed-thread", "project_id": ""}):
             self.assertEqual(await run_voice_task("继续检查", AsyncMock()), "测试通过")
         (send, arguments), (wait, target) = self.calls
         self.assertEqual(send, "t3_thread_send")
@@ -115,7 +101,7 @@ class T3CodeTests(unittest.IsolatedAsyncioTestCase):
         self.next_wait = [{"runId": "run-1", "status": "completed"}]
         await run_voice_task("检查测试", AsyncMock())
 
-        state_path = Path(os.environ["T3_CODE_AUTH_FILE"] + ".threads.json")
+        state_path = Path(self.settings["auth_file"] + ".threads.json")
         self.assertEqual(list(json.loads(state_path.read_text()).values()), ["thread-1"])
 
         self.send_run_id = "run-2"
@@ -134,7 +120,7 @@ class T3CodeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(raised.exception.subgroup(T3CodeError))
 
     async def test_credentials_bound_to_server(self):
-        with patch.dict(os.environ, {"T3_CODE_MCP_URL": "https://other.example/mcp"}):
+        with patch.dict(self.settings, {"mcp_url": "https://other.example/mcp"}):
             with self.assertRaisesRegex(T3CodeError, "Authorize this"):
                 await run_voice_task("检查测试", AsyncMock())
         self.assertEqual(self.calls, [])
@@ -152,14 +138,11 @@ class T3VoiceRoutingTests(unittest.IsolatedAsyncioTestCase):
     async def test_native_voice_command_dispatches_only_when_enabled(self):
         speaker = AsyncMock()
         app = Mock()
-        with patch.dict(os.environ, {"T3_CODE_MCP_URL": ""}):
+        with patch.dict(APP_CONFIG, {"t3_code": {}}):
             await before_wakeup(speaker, "让 T3 Code，检查测试", "xiaoai", app)
         app.submit_t3_voice_task.assert_not_called()
 
-        with (
-            patch.dict(APP_CONFIG, {"t3_code": {"mcp_url": "https://remote.example/mcp"}}),
-            patch.dict(os.environ, {"T3_CODE_MCP_URL": ""}),
-        ):
+        with patch.dict(APP_CONFIG, {"t3_code": {"mcp_url": "https://remote.example/mcp"}}):
             await before_wakeup(speaker, "让 T3 Code，检查测试", "xiaoai", app)
         speaker.abort_xiaoai.assert_awaited_once()
         app.submit_t3_voice_task.assert_called_once_with("检查测试", speaker)

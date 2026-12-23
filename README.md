@@ -653,8 +653,6 @@ bridge 按 MCP 地址、项目 ID 和工作区基准保存自动创建的线程�
 
 OAuth 凭据默认保存到 `~/.config/open-xiaoai-bridge/t3-code.json`。可用 `t3_code.auth_file` 指定文件路径。凭据到期或被撤销后，重新运行授权命令。容器部署时，在宿主机完成授权，把凭据文件以只读方式挂载到容器，并将容器内路径填入 `t3_code.auth_file`。凭据所在目录需要可写并持久化，以保存自动创建的线程。
 
-配置项留空时，也可以使用对应的 `T3_CODE_MCP_URL`、`T3_CODE_PROJECT_ID`、`T3_CODE_THREAD_ID`、`T3_CODE_WORKTREE_BASE` 或 `T3_CODE_AUTH_FILE` 环境变量。
-
 [T3 Code 外部 MCP 授权说明](https://github.com/pingdotgg/t3code/blob/main/docs/user/outside-agents.md)
 
 ## 🦞 OpenClaw 集成
