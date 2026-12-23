@@ -17,6 +17,8 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.shared.auth import OAuthClientMetadata
 from pydantic import AnyUrl
 
+from core.utils.config_loader import ensure_config_module_loaded
+
 
 class T3CodeError(Exception):
     """An unusable T3 Code configuration or response."""
@@ -25,8 +27,13 @@ class T3CodeError(Exception):
 _thread_creation_lock = asyncio.Lock()
 
 
+def setting(key):
+    config = ensure_config_module_loaded().APP_CONFIG.get("t3_code", {})
+    return (config.get(key) or os.environ.get(f"T3_CODE_{key.upper()}", "")).strip()
+
+
 def mcp_url():
-    url = os.environ.get("T3_CODE_MCP_URL", "").strip().rstrip("/")
+    url = setting("mcp_url").rstrip("/")
     parsed = urlsplit(url)
     secure = parsed.scheme == "https" or (
         parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
@@ -35,12 +42,12 @@ def mcp_url():
         not secure or not parsed.hostname or not parsed.path.endswith("/mcp")
         or parsed.username is not None or parsed.query or parsed.fragment
     ):
-        raise T3CodeError("T3_CODE_MCP_URL must be an HTTPS /mcp URL or a loopback HTTP /mcp URL")
+        raise T3CodeError("t3_code.mcp_url must be an HTTPS /mcp URL or a loopback HTTP /mcp URL")
     return url
 
 
 def token_path():
-    return Path(os.environ.get("T3_CODE_AUTH_FILE") or "~/.config/open-xiaoai-bridge/t3-code.json").expanduser()
+    return Path(setting("auth_file") or "~/.config/open-xiaoai-bridge/t3-code.json").expanduser()
 
 
 def write_json(path, data):
@@ -82,7 +89,7 @@ async def call_tool(session, name, arguments):
 async def submit_voice_turn(session, arguments, *, url, fixed_thread_id, project_id):
     thread_id = fixed_thread_id
     if not thread_id:
-        worktree_base = os.environ.get("T3_CODE_WORKTREE_BASE", "").strip()
+        worktree_base = setting("worktree_base")
         auth_file = token_path()
         state_file = auth_file.with_name(f"{auth_file.name}.threads.json")
         key = json.dumps([url, project_id, worktree_base])
@@ -116,10 +123,10 @@ async def submit_voice_turn(session, arguments, *, url, fixed_thread_id, project
 
 async def run_voice_task(prompt, on_accepted, *, timeout=300):
     url = mcp_url()
-    fixed_thread_id = os.environ.get("T3_CODE_THREAD_ID", "").strip()
-    project_id = os.environ.get("T3_CODE_PROJECT_ID", "").strip()
+    fixed_thread_id = setting("thread_id")
+    project_id = setting("project_id")
     if not fixed_thread_id and not project_id:
-        raise T3CodeError("T3_CODE_PROJECT_ID or T3_CODE_THREAD_ID is required")
+        raise T3CodeError("t3_code.project_id or t3_code.thread_id is required")
     credentials = json.loads(token_path().read_text(encoding="utf-8"))
     token = credentials.get("access_token")
     if credentials.get("url") != url or not isinstance(token, str) or not token:
@@ -232,7 +239,7 @@ async def login():
         raise T3CodeError("T3 Code did not issue an OAuth token")
     path = token_path()
     write_json(path, {"url": url, "access_token": storage.tokens.access_token})
-    print(f"授权已保存到 {path}。以下是远端项目，可将对应 ID 填入 T3_CODE_PROJECT_ID。")
+    print(f"授权已保存到 {path}。以下是 T3 Code 项目，可将对应 ID 填入 t3_code.project_id。")
     for project in projects:
         print(f"{project.get('id')}\t{project.get('name') or project.get('title') or ''}")
 

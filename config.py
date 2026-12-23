@@ -88,7 +88,8 @@ async def before_wakeup(speaker, text, source, app):
         return None
 
     if source == "xiaoai":
-        if os.environ.get("T3_CODE_MCP_URL", "").strip():
+        t3_url = APP_CONFIG.get("t3_code", {}).get("mcp_url") or os.environ.get("T3_CODE_MCP_URL", "")
+        if t3_url.strip():
             t3_command = re.match(r"^让\s*(?:T\s*3(?:\s*Code)?|提三)\s*[，,:：]?\s*(.*)$", text.strip(), re.I)
             if t3_command:
                 await speaker.abort_xiaoai()
@@ -310,6 +311,13 @@ APP_CONFIG = {
         #   - send_to_openclaw() 会自动追加
         #   - 告诉 Agent 需要调用 xiaoai-tts skill 来播报，因为服务端不会自动播放
         "rule_prompt_for_skill": "注意：这条消息是主人通过小爱音箱发送的，他看不到你回复的文字，调用 `xiaoai-tts` skill 播报出来。字数控制在300字以内"
+    },
+    "t3_code": {
+        "mcp_url": "",
+        "project_id": "",
+        "thread_id": "",
+        "worktree_base": "",
+        "auth_file": "",
     },
     # OpenAI-compatible Service Configuration
     # 可接入 Hermes Agent API Server、OpenAI、Ollama、LM Studio 等兼容 /v1/chat/completions 的服务

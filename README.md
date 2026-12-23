@@ -617,19 +617,27 @@ if "让小爪" in text:
 
 桥接进程直接访问 T3 Code 的 MCP 端点，支持远程 HTTPS 和本机 HTTP。语音使用小爱原生识别，提交后播报确认，完成后播报中文摘要。首次语音指令会创建并记录线程，后续指令和 bridge 重启后都会继续用该线程。
 
-1. 在 T3 Code 的 **Settings → Sharing & access** 复制 MCP URL。若使用 T3 Connect，复制该环境的 HTTPS URL，并确保桥接机器可以访问。
+1. 在 T3 Code 的 **Settings → Sharing & access** 复制 MCP URL，并填入 `config.py` 的 `APP_CONFIG["t3_code"]["mcp_url"]`。同一台机器可用本机地址。若使用 T3 Connect，填写桥接机器可访问的 HTTPS URL。
 2. 在桥接机器上执行首次授权。打开命令给出的登录链接，为桥接器授予 **Supervised** 权限。跳转到本机回调后，即使浏览器显示无法连接，也可以把地址栏中的完整 URL 粘贴回授权命令。授权命令会显示远端项目及其 ID。
 
    ```bash
-   export T3_CODE_MCP_URL='https://your-t3-environment.example/mcp'
    uv run python -m core.t3_code
    ```
 
-3. 设置项目 ID 并启动桥。默认在该项目的主工作区运行，需要独立工作区时，设置 `T3_CODE_WORKTREE_BASE` 为要检出的分支、标签或提交。
+3. 将项目 ID 填入 `t3_code.project_id` 并启动桥。默认使用该项目的主工作区。需要独立工作区时，将 `t3_code.worktree_base` 设为要检出的分支、标签或提交。
+
+   ```python
+   # In APP_CONFIG
+   "t3_code": {
+       "mcp_url": "http://127.0.0.1:3773/mcp",
+       "project_id": "your-project-id",
+       "thread_id": "",
+       "worktree_base": "",
+       "auth_file": "",
+   },
+   ```
 
    ```bash
-   export T3_CODE_PROJECT_ID='your-project-id'
-   # export T3_CODE_WORKTREE_BASE='origin/main'
    uv run main.py
    ```
 
@@ -639,17 +647,13 @@ if "让小爪" in text:
 
 bridge 按 MCP 地址、项目 ID 和工作区基准保存自动创建的线程。已有任务在运行时，新指令会排队。默认记录文件是 `~/.config/open-xiaoai-bridge/t3-code.json.threads.json`，使用自定义凭据文件时，记录文件在同目录、文件名追加 `.threads.json`。如需让下一条指令重新创建线程，可以清除对应的记录。
 
-如果想改用 T3 Code 里已有的线程，可以手动设置 `T3_CODE_THREAD_ID`，它优先于自动记录。在目标 T3 Code 主机运行 `t3 thread list --project <项目 ID>`，按标题找到目标线程，第一列就是线程 ID。
-
-```bash
-export T3_CODE_MCP_URL='http://127.0.0.1:3773/mcp'
-export T3_CODE_THREAD_ID='your-thread-id'
-uv run main.py
-```
+如果想改用 T3 Code 里已有的线程，可以手动设置 `t3_code.thread_id`，它优先于自动记录。在目标 T3 Code 主机运行 `t3 thread list --project <项目 ID>`，按标题找到目标线程，第一列就是线程 ID。
 
 固定线程会沿用该线程所在的项目、工作区和权限设置。此模式只需要 MCP 地址和线程 ID。
 
-OAuth 凭据默认保存到 `~/.config/open-xiaoai-bridge/t3-code.json`。凭据到期或被撤销后，重新运行授权命令。可用 `T3_CODE_AUTH_FILE` 指定凭据文件。容器部署时，在宿主机完成授权，把凭据文件以只读方式挂载到容器，并把对应的环境变量传给桥接服务。让凭据所在目录可写并持久化，以保存自动创建的线程。
+OAuth 凭据默认保存到 `~/.config/open-xiaoai-bridge/t3-code.json`。可用 `t3_code.auth_file` 指定文件路径。凭据到期或被撤销后，重新运行授权命令。容器部署时，在宿主机完成授权，把凭据文件以只读方式挂载到容器，并将容器内路径填入 `t3_code.auth_file`。凭据所在目录需要可写并持久化，以保存自动创建的线程。
+
+配置项留空时，也可以使用对应的 `T3_CODE_MCP_URL`、`T3_CODE_PROJECT_ID`、`T3_CODE_THREAD_ID`、`T3_CODE_WORKTREE_BASE` 或 `T3_CODE_AUTH_FILE` 环境变量。
 
 [T3 Code 外部 MCP 授权说明](https://github.com/pingdotgg/t3code/blob/main/docs/user/outside-agents.md)
 

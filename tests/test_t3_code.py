@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from aiohttp import web
 
-from config import before_wakeup
+from config import APP_CONFIG, before_wakeup
 from core.t3_code import T3CodeError, run_voice_task
 
 
@@ -83,6 +83,19 @@ class T3CodeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("等待你确认", await run_voice_task("检查测试", AsyncMock()))
         self.assertEqual(len(self.calls), 2)
 
+    async def test_config_file_values_take_precedence(self):
+        settings = {
+            "mcp_url": os.environ["T3_CODE_MCP_URL"],
+            "auth_file": os.environ["T3_CODE_AUTH_FILE"],
+            "project_id": "configured-project",
+        }
+        with (
+            patch.dict(APP_CONFIG, {"t3_code": settings}),
+            patch.dict(os.environ, {"T3_CODE_MCP_URL": "https://other.example/mcp", "T3_CODE_AUTH_FILE": ""}),
+        ):
+            self.assertEqual(await run_voice_task("检查测试", AsyncMock()), "测试通过")
+        self.assertEqual(self.calls[0][1]["projectId"], "configured-project")
+
     async def test_fixed_thread_queues_new_turn_without_project(self):
         self.next_wait = [
             {"runId": "run-1", "status": "completed", "output": {"summary": "测试通过"}},
@@ -143,7 +156,10 @@ class T3VoiceRoutingTests(unittest.IsolatedAsyncioTestCase):
             await before_wakeup(speaker, "让 T3 Code，检查测试", "xiaoai", app)
         app.submit_t3_voice_task.assert_not_called()
 
-        with patch.dict(os.environ, {"T3_CODE_MCP_URL": "https://remote.example/mcp"}):
+        with (
+            patch.dict(APP_CONFIG, {"t3_code": {"mcp_url": "https://remote.example/mcp"}}),
+            patch.dict(os.environ, {"T3_CODE_MCP_URL": ""}),
+        ):
             await before_wakeup(speaker, "让 T3 Code，检查测试", "xiaoai", app)
         speaker.abort_xiaoai.assert_awaited_once()
         app.submit_t3_voice_task.assert_called_once_with("检查测试", speaker)
