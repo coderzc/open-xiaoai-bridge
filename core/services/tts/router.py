@@ -49,7 +49,9 @@ class TTSRouter:
     ) -> None:
         """Synthesize and play text, falling back to XiaoAI native TTS."""
         # Agent 回复播报会打断正在播放的音乐（例如 Agent 刚调用 /api/play/urls 后回复“正在播放”）
-        if PlaylistManager.instance().is_playing_active():
+        playlist = PlaylistManager.instance()
+        generation = playlist.response_tts_generation()
+        if generation is None:
             logger.info(f"[{log_prefix}] Skipping response TTS while playlist playback is active")
             return
 
@@ -76,13 +78,15 @@ class TTSRouter:
                 text,
                 provider=provider,
                 tts_speaker=tts_speaker,
+                generation=generation,
             )
         except Exception as exc:
             logger.error(
                 f"[{log_prefix}] Error playing response with TTS: "
                 f"{type(exc).__name__}: {exc}"
             )
-            await cls._fallback_to_xiaoai(text, log_prefix=log_prefix)
+            if playlist.response_tts_generation() == generation:
+                await cls._fallback_to_xiaoai(text, log_prefix=log_prefix)
 
     @classmethod
     async def _play_doubao(
@@ -142,6 +146,7 @@ class TTSRouter:
         *,
         provider: str,
         tts_speaker: str | None,
+        generation: int,
     ) -> None:
         if provider == "mlx_audio":
             tts_class = MLXAudioTTS
@@ -176,6 +181,9 @@ class TTSRouter:
         temporary_path: str | None = None
         try:
             audio = await tts.synthesize(text)
+            # 合成期间可能已经起播甚至再次中断；旧回复不应再抢占设备。
+            if PlaylistManager.instance().response_tts_generation() != generation:
+                return
             safe_format = "".join(
                 character
                 for character in tts.response_format.lower()

@@ -92,6 +92,7 @@ class PlaylistManager:
         self.state: PlaylistState = "idle"
         self._generation: int = 0
         self._pending_url_generation: int | None = None
+        self._blocking_generation: int | None = None
         self._device_lock = asyncio.Lock()
         self._tasks: set[asyncio.Task] = set()
         self._consecutive_failures: int = 0
@@ -130,6 +131,16 @@ class PlaylistManager:
         return self._pending_url_generation == self._generation or (
             self.active and self.state in ("starting", "playing")
         )
+
+    def response_tts_generation(self) -> int | None:
+        """回复仅在设备空闲且播放请求未变更时有效，准备和播报阶段也需避让。"""
+        if (
+            self.is_playing_active()
+            or self._device_lock.locked()
+            or self._blocking_generation is not None
+        ):
+            return None
+        return self._generation
 
     def get_status(self) -> dict[str, Any]:
         """返回当前播放列表状态快照。"""
@@ -217,6 +228,49 @@ class PlaylistManager:
         """加载播放列表并从 start_index 开始播放（random 模式下缺省为随机起点）。"""
         gen, speaker = self._load_queue(raw_urls, start_index, loop_mode)
         return await self._play_loaded_queue(gen, speaker, exit_conversation, announce)
+
+    @_on_main_loop
+    async def play_native(
+        self,
+        *,
+        timeout: int | float,
+        text: str | None = None,
+        url: str | None = None,
+        blocking: bool = True,
+    ) -> bool:
+        """显式文字播报挂起队列，阻塞单曲替换队列。后台任务也要在应答前登记。"""
+        speaker = self._require_speaker()
+        self.on_interrupt("api_url" if url else "api_text")
+        gen = self._generation
+
+        async def play() -> bool:
+            async with self._device_lock:
+                if self._is_stale(gen):
+                    return False
+                if self.items or self._blocking_generation is not None:
+                    await self._stop_playback(speaker.stop_device_audio)
+                    if self._is_stale(gen):
+                        return False
+                if not blocking:
+                    return await speaker.play(text=text, blocking=False, timeout=timeout)
+                if url:
+                    self.clear()
+                owner = self._generation
+                self._blocking_generation = owner
+
+            # 阻塞 RPC 直到整段音频播完才返回，不能让中断或替换也等到播完。
+            try:
+                if url:
+                    return await speaker.play(url=url, blocking=True, timeout=timeout)
+                return await speaker.play(text=text, blocking=True, timeout=timeout)
+            finally:
+                if self._blocking_generation == owner:
+                    self._blocking_generation = None
+
+        if blocking:
+            return await play()
+        self._spawn(play())
+        return True
 
     def play_url_in_background(
         self,
@@ -389,7 +443,12 @@ class PlaylistManager:
         """立即挂起队列，等待在途设备命令完成后执行停播。"""
         self.on_interrupt(reason)
         async with self._device_lock:
-            await stop_device()
+            await self._stop_playback(stop_device)
+
+    async def _stop_playback(self, stop_device: Callable[[], Awaitable[None]]):
+        """在设备锁内停播；旧阻塞 RPC 的返回可能晚于停播确认。"""
+        await stop_device()
+        self._blocking_generation = None
 
     def dispatch_playing_status(self, status: str):
         """从任意线程投递播放状态事件。"""
@@ -437,16 +496,20 @@ class PlaylistManager:
         announce: str | None = None,
     ) -> bool:
         """起播前退出外部对话、播报提示语；期间被中断或被新请求取代时返回 False。"""
-        if exit_conversation:
-            async with self._device_lock:
+        async with self._device_lock:
+            if self._is_stale(gen):
+                return False
+            if self._blocking_generation is not None:
+                await self._stop_playback(speaker.stop_device_audio)
                 if self._is_stale(gen):
                     return False
+            if exit_conversation:
                 await self._exit_external_conversations()
-        if self._is_stale(gen):
-            return False
-        if announce:
-            await speaker.play(text=announce, blocking=True, timeout=self.ANNOUNCE_TIMEOUT_MS)
-        return not self._is_stale(gen)
+                if self._is_stale(gen):
+                    return False
+            if announce:
+                await speaker.play(text=announce, blocking=True, timeout=self.ANNOUNCE_TIMEOUT_MS)
+            return not self._is_stale(gen)
 
     async def _exit_external_conversations(self):
         """停止外部连续对话，避免音乐被 VAD/ASR 误识别为新一轮对话。"""

@@ -1,9 +1,15 @@
 import asyncio
+import json
+import sys
 import types
 import unittest
 from unittest.mock import AsyncMock, patch
 
+from aiohttp.test_utils import TestClient, TestServer
+
 from core.services.playlist import PlaylistManager
+
+sys.modules.setdefault("open_xiaoai_server", types.SimpleNamespace())
 
 
 class FakeSpeaker:
@@ -283,6 +289,221 @@ class PlaylistManagerTests(unittest.IsolatedAsyncioTestCase):
             self.manager.on_interrupt("wakeup_interrupt")
             await TTSRouter.play("Sunny today", configured_provider="xiaoai", tts_speaker="xiaoai")
             self.assertEqual(self.speaker.play_calls[-1]["text"], "Sunny today")
+
+    async def test_http_native_takeover_and_resume(self):
+        from core.services.api_server import APIServer
+        from core.services.speaker import CommandResult, SpeakerManager
+
+        self.enterContext(patch("core.ref.GLOBAL_STATES", {}))
+        from core.xiaoai import XiaoAI
+
+        speaker = SpeakerManager()
+        commands = []
+        spoken = asyncio.Event()
+
+        async def run_shell(script, timeout=10000):
+            commands.append((script, timeout))
+            if "text_to_speech" in script:
+                spoken.set()
+            return CommandResult('{"code": 0}', "", 0)
+
+        with (
+            patch.object(PlaylistManager, "_instance", self.manager),
+            patch("core.services.playlist.get_speaker", return_value=speaker),
+            patch.object(SpeakerManager, "run_shell", side_effect=run_shell),
+            patch("core.services.speaker.open_xiaoai_server.stop_playing", create=True, new=AsyncMock()),
+        ):
+            async with TestClient(TestServer(APIServer().app)) as client:
+                async def post(path, **data):
+                    response = await client.post("/api/play/" + path, json=data)
+                    self.assertEqual(response.status, 200)
+                    self.assertTrue((await response.json())["success"])
+
+                async def status(value):
+                    await XiaoAI.on_event(json.dumps({"event": "playing", "data": value}))
+
+                await post("urls", urls=["a", "b", "c"], start_index=1)
+                for blocking in (False, True):
+                    await status("playing")
+                    await post("text", text="hello", blocking=blocking)
+                    if not blocking:
+                        await asyncio.wait_for(spoken.wait(), timeout=2)
+                    self.assertIn("mphelper pause", commands[-2][0])
+                    self.assertIn("tts_play.sh" if blocking else "text_to_speech", commands[-1][0])
+                    await status("playing")
+                    await status("idle")
+                    queue = await (await client.get("/api/play/queue")).json()
+                    self.assertEqual(queue["data"]["state"], "interrupted")
+                    self.assertEqual(queue["data"]["index"], 1)
+                    self.assertIsNone(self.manager._advance_task)
+                    await post("resume")
+                    self.assertIn('"b"', commands[-1][0])
+
+                await post("url", url="solo", blocking=True, timeout=65432)
+                self.assertIn("mphelper pause", commands[-2][0])
+                self.assertEqual(commands[-1], ("miplayer -f solo", 65432))
+                self.assertEqual(self.manager.items, [])
+
+                await post("urls", urls=["last"])
+                count = len(commands)
+                response = await client.delete("/api/play/queue")
+                self.assertEqual(response.status, 200)
+                self.assertEqual(len(commands), count)
+
+    async def test_background_text_is_disarmed_before_ack_and_can_be_superseded(self):
+        from core.services.api_server import APIServer
+
+        await self.manager.play_urls(["old"])
+        with (
+            patch.object(PlaylistManager, "_instance", self.manager),
+            patch("core.services.api_server.get_speaker", return_value=self.speaker),
+        ):
+            response = await APIServer().handle_play_text(FakeRequest({"text": "hello"}))
+            self.assertEqual(response.status, 200)
+            self.assertEqual(self.manager.state, "interrupted")
+            replacement = self.manager.play_url_in_background("new")
+            self.assertTrue((await replacement)["started"])
+            self.assertEqual([call["url"] for call in self.speaker.play_calls], ["old", "new"])
+
+    async def test_replacement_during_stop_cannot_start_stale_blocking_url(self):
+        from core.services.api_server import APIServer
+
+        await self.manager.play_urls(["old"])
+        stopping, release = asyncio.Event(), asyncio.Event()
+
+        async def stop():
+            stopping.set()
+            await release.wait()
+
+        self.speaker.stop_device_audio = stop
+        with (
+            patch.object(PlaylistManager, "_instance", self.manager),
+            patch("core.services.api_server.get_speaker", return_value=self.speaker),
+        ):
+            request = FakeRequest({"url": "solo", "blocking": True})
+            task = asyncio.create_task(APIServer().handle_play_url(request))
+            await asyncio.wait_for(stopping.wait(), timeout=2)
+            replacement = self.manager.play_url_in_background("new")
+            release.set()
+            response = await task
+            self.assertIn(b'"success": false', response.body)
+            self.assertTrue((await replacement)["started"])
+            self.assertEqual([call["url"] for call in self.speaker.play_calls], ["old", "new"])
+
+    async def test_blocking_url_does_not_hold_lock_until_playback_ends(self):
+        from core.services.api_server import APIServer
+
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def play(**kwargs):
+            started.set()
+            await release.wait()
+            return False
+
+        self.speaker.play = play
+        with (
+            patch.object(PlaylistManager, "_instance", self.manager),
+            patch("core.services.api_server.get_speaker", return_value=self.speaker),
+        ):
+            server = APIServer()
+            request = FakeRequest({"url": "long", "blocking": True})
+            task = asyncio.create_task(server.handle_play_url(request))
+            await asyncio.wait_for(started.wait(), timeout=2)
+            self.assertIsNone(self.manager.response_tts_generation())
+            response = await asyncio.wait_for(server.handle_stop(FakeRequest(None)), timeout=2)
+            self.assertEqual(response.status, 200)
+            self.assertEqual(self.speaker.stop_calls, 1)
+            self.assertIsNotNone(self.manager.response_tts_generation())
+            release.set()
+            await task
+
+    async def test_announcement_and_interrupt_are_serialized(self):
+        entered, release = asyncio.Event(), asyncio.Event()
+        commands = []
+
+        async def play(**kwargs):
+            entered.set()
+            await release.wait()
+            commands.append(kwargs.get("text") or kwargs["url"])
+            return True
+
+        async def stop():
+            commands.append("stop")
+
+        self.speaker.play = play
+        task = asyncio.create_task(self.manager.play_urls(["old"], announce="intro"))
+        await asyncio.wait_for(entered.wait(), timeout=2)
+        self.assertIsNone(self.manager.response_tts_generation())
+        interrupted = asyncio.Event()
+        original = self.manager.on_interrupt
+
+        def interrupt(reason):
+            original(reason)
+            interrupted.set()
+
+        with patch.object(self.manager, "on_interrupt", interrupt):
+            stopping = asyncio.create_task(self.manager.interrupt("test", stop))
+            await asyncio.wait_for(interrupted.wait(), timeout=2)
+            self.assertEqual(commands, [])
+            self.assertFalse(self.manager.active)
+            release.set()
+            self.assertFalse((await task)["started"])
+            await stopping
+        self.assertEqual(commands, ["intro", "stop"])
+
+    async def test_superseded_announcement_is_skipped_after_lock_wait(self):
+        entered = asyncio.Event()
+        original = self.manager._load_queue
+
+        def load(*args):
+            result = original(*args)
+            entered.set()
+            return result
+
+        with patch.object(self.manager, "_load_queue", load):
+            async with self.manager._device_lock:
+                old = asyncio.create_task(self.manager.play_urls(
+                    ["old"], announce="intro", exit_conversation=False
+                ))
+                await asyncio.wait_for(entered.wait(), timeout=2)
+                new = self.manager.play_url_in_background("new")
+            self.assertFalse((await old)["started"])
+            self.assertTrue((await new)["started"])
+        self.assertEqual([call["url"] for call in self.speaker.play_calls], ["new"])
+
+    async def test_response_tts_loses_ownership_during_synthesis(self):
+        from core.services.tts.router import OpenAITTS, TTSRouter
+
+        for provider, fail in (("openai", False), ("mlx_audio", True)):
+            with self.subTest(provider=provider):
+                self.manager.clear()
+                entered, release = asyncio.Event(), asyncio.Event()
+
+                async def synthesize(text):
+                    entered.set()
+                    await release.wait()
+                    if fail:
+                        raise RuntimeError("provider failed")
+                    return b"audio"
+
+                speaker = AsyncMock()
+                with (
+                    patch.object(PlaylistManager, "_instance", self.manager),
+                    patch("core.ref.get_speaker", return_value=speaker),
+                    patch("core.utils.config.ConfigManager.get_app_config", return_value={}),
+                    patch.object(OpenAITTS, "synthesize", side_effect=synthesize),
+                ):
+                    task = asyncio.create_task(TTSRouter.play(
+                        "old reply", configured_provider=provider, tts_speaker="alloy"
+                    ))
+                    await asyncio.wait_for(entered.wait(), timeout=2)
+                    await self.manager.play_urls(["music"])
+                    if fail:
+                        self.manager.on_interrupt()
+                    release.set()
+                    await task
+                    speaker.play_server_file.assert_not_awaited()
+                    speaker.play.assert_not_awaited()
 
     async def test_api_endpoints(self):
         failing_speaker = FakeSpeaker(play_ok=False)

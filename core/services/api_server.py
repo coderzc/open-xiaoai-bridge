@@ -115,13 +115,12 @@ class APIServer:
                     status=503
                 )
 
-            # Run in background to not block the response
+            result = await PlaylistManager.instance().play_native(
+                text=text, blocking=blocking, timeout=timeout
+            )
             if blocking:
-                result = await speaker.play(text=text, blocking=True, timeout=timeout)
                 return web.json_response({"success": result})
-            else:
-                asyncio.create_task(speaker.play(text=text, blocking=False, timeout=timeout))
-                return web.json_response({"success": True, "message": "Playing text in background"})
+            return web.json_response({"success": True, "message": "Playing text in background"})
 
         except json.JSONDecodeError:
             return web.json_response(
@@ -168,9 +167,7 @@ class APIServer:
             playlist = PlaylistManager.instance()
             timeout = data.get("timeout", 10 * 60 * 1000)
             if data.get("blocking", False):
-                # 单曲播放会替换当前播放列表，避免之后 resume 重新接管旧队列
-                playlist.clear()
-                result = await speaker.play(url=url, blocking=True, timeout=timeout)
+                result = await playlist.play_native(url=url, timeout=timeout)
                 return web.json_response({"success": result})
 
             # 在后台起播，接口立即确认请求；单曲仍有播放列表的中断和恢复能力。
