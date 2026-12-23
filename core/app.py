@@ -96,6 +96,7 @@ class MainApp:
         self.config_watch_thread = None
         self.shutdown_requested = False
         self.running = False
+        self._t3_voice_tasks: set[asyncio.Task] = set()
 
         # Task queue
         self.main_tasks = []
@@ -267,7 +268,14 @@ class MainApp:
     def _run_event_loop(self):
         """Run asyncio event loop in separate thread."""
         asyncio.set_event_loop(self.loop)
-        self.loop.run_forever()
+        try:
+            self.loop.run_forever()
+        finally:
+            if self._t3_voice_tasks:
+                tasks = list(self._t3_voice_tasks)
+                for task in tasks:
+                    task.cancel()
+                self.loop.run_until_complete(asyncio.gather(*tasks, return_exceptions=True))
 
     def _start_config_watcher(self):
         """Start config file watcher thread."""
@@ -401,6 +409,54 @@ class MainApp:
             self.config_watch_thread.join(timeout=1.0)
 
     # Public API
+
+    def submit_t3_voice_task(self, prompt, speaker):
+        """Schedule remote T3 Code work on the main service loop."""
+        self._schedule_t3_task(self._run_t3_voice_task, prompt, speaker)
+
+    def start_t3_conversation(self):
+        """Schedule the T3 Code conversation on the main service loop."""
+        from core.wakeup_session import EventManager
+
+        self._schedule_t3_task(EventManager.start_t3_conversation)
+
+    def _schedule_t3_task(self, callback, *args):
+        def start_task():
+            if self.shutdown_requested:
+                return
+            task = self.loop.create_task(callback(*args))
+            self._t3_voice_tasks.add(task)
+            task.add_done_callback(self._t3_voice_tasks.discard)
+
+        self.loop.call_soon_threadsafe(start_task)
+
+    async def _run_t3_voice_task(self, prompt, speaker):
+        from core.t3_code import run_voice_task
+
+        accepted = False
+
+        async def on_accepted():
+            nonlocal accepted
+            accepted = True
+            await play("已提交到 T3 Code。")
+
+        async def play(text):
+            try:
+                await speaker.play(text=text, timeout=30000)
+            except Exception as exc:
+                logger.warning(f"[T3 Code] Playback failed: {type(exc).__name__}")
+
+        try:
+            reply = await run_voice_task(prompt, on_accepted)
+        except TimeoutError:
+            reply = "等待 T3 Code 超时，请打开 T3 Code 查看任务状态。"
+        except Exception as exc:
+            logger.error(f"[T3 Code] Remote request failed: {type(exc).__name__}")
+            reply = (
+                "暂时无法获取 T3 Code 的任务结果，请打开任务线程查看。"
+                if accepted else "暂时无法确认 T3 Code 是否收到任务，请打开 T3 Code 查看。"
+            )
+        await play(reply)
 
     async def send_text(self, text):
         """Send text to XiaoZhi."""
