@@ -283,8 +283,8 @@ class T3VoiceRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(controller.uses_xiaoai_asr())
         self.assertEqual(run.await_args_list, [call("检查测试"), call("解释结果")])
         self.assertEqual(speaker.play.await_args_list, [
-            call(text="测试通过", blocking=True, timeout=30000),
-            call(text="没有失败项", blocking=True, timeout=30000),
+            call(text="测试通过", blocking=True),
+            call(text="没有失败项", blocking=True),
         ])
         speaker.wake_up.assert_not_awaited()
         exit_hook.assert_awaited_once()
@@ -317,8 +317,8 @@ class T3VoiceRoutingTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(manager.start_t3_conversation(), timeout=2)
         self.assertEqual(run.await_args_list, [call("检查测试"), call("解释结果")])
         self.assertEqual(speaker.play.await_args_list, [
-            call(text="测试通过", blocking=True, timeout=30000),
-            call(text="没有失败项", blocking=True, timeout=30000),
+            call(text="测试通过", blocking=True),
+            call(text="没有失败项", blocking=True),
         ])
         exit_hook.assert_awaited_once()
         self.assertFalse(controller.is_active())
