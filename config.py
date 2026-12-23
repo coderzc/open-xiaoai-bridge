@@ -1,4 +1,6 @@
 import asyncio
+import os
+import re
 import socket
 import subprocess
 import sys
@@ -86,6 +88,17 @@ async def before_wakeup(speaker, text, source, app):
         return None
 
     if source == "xiaoai":
+        if os.environ.get("T3_CODE_MCP_URL", "").strip():
+            t3_command = re.match(r"^让\s*(?:T\s*3(?:\s*Code)?|提三)\s*[，,:：]?\s*(.*)$", text.strip(), re.I)
+            if t3_command:
+                await speaker.abort_xiaoai()
+                prompt = t3_command[1].strip()
+                if prompt:
+                    app.submit_t3_voice_task(prompt, speaker)
+                else:
+                    await speaker.play(text="请告诉我想让 T3 Code 做什么。")
+                return None
+
         # --- 示例四：小爱指令按用户名路由到不同 Session ---
         # if text == "召唤小美":
         #     app.set_openclaw_session_key("agent:xiaomei:open-xiaoai-bridge")
