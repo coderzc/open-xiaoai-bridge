@@ -303,6 +303,7 @@ APP_CONFIG = {
         #   - "local_asr": 本地 VAD + SherpaASR（需要 core/models 下的模型）
         #   - "xiaoai_asr": 接管小爱原生 ASR 结果
         "input_mode": "local_asr",
+        "exit_keywords": ["退出", "停止", "再见"],  # 退出连续对话的关键词
         "project_id": "",
         "thread_id": "",
         "worktree_base": "",

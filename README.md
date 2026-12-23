@@ -634,6 +634,7 @@ if "让小爪" in text:
    "t3_code": {
        "mcp_url": "http://127.0.0.1:3773/mcp",
        "input_mode": "local_asr",  # 或 "xiaoai_asr"
+       "exit_keywords": ["退出", "停止", "再见"],
        "project_id": "your-project-id",
        "thread_id": "",
        "worktree_base": "",
@@ -645,7 +646,7 @@ if "让小爪" in text:
    uv run main.py
    ```
 
-4. 对音箱说「小爱同学，召唤 T3」进入连续对话，听到提示音后直接说话。每次播报完会自动恢复监听，说「退出」「停止」或「再见」结束。连续对话默认用本地 VAD + SherpaASR 识别（`input_mode: "local_asr"`，需要 `core/models` 下的 VAD/KWS/ASR 模型，启用 T3 后会自动启动本地音频输入），也可以设为 `"xiaoai_asr"` 接管小爱原生识别。只想提交一条指令时，可以说「小爱同学，让 T3 检查这个项目的测试」。
+4. 对音箱说「小爱同学，召唤 T3」进入连续对话，听到提示音后直接说话。每次播报完会自动恢复监听，说「退出」「停止」或「再见」结束（可通过 `t3_code.exit_keywords` 修改）。连续对话默认用本地 VAD + SherpaASR 识别（`input_mode: "local_asr"`，需要 `core/models` 下的 VAD/KWS/ASR 模型，启用 T3 后会自动启动本地音频输入），也可以设为 `"xiaoai_asr"` 接管小爱原生识别。只想提交一条指令时，可以说「小爱同学，让 T3 检查这个项目的测试」。
 
 需要审批或补充信息时，在 T3 Code 线程里处理。每轮最多等待五分钟，超时后仍可在 T3 Code 中查看远端任务。
 
