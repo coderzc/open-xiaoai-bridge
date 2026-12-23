@@ -1,4 +1,5 @@
 import asyncio
+import re
 
 from core.ref import (
     get_app,
@@ -9,6 +10,9 @@ from core.ref import (
 from core.services.protocols.typing import AbortReason
 from core.utils.config import ConfigManager
 from core.utils.logger import logger
+
+
+_T3_VOICE_COMMAND = re.compile(r"^让\s*(?:T\s*3(?:\s*Code)?|提三)\s*[，,:：]?\s*(.*)$", re.I)
 
 
 class WakeupSessionManager:
@@ -164,14 +168,23 @@ class WakeupSessionManager:
 
         if kws:
             kws.pause()
-        should_wakeup = await before_wakeup(
-            get_speaker(),
-            text,
-            source,
-            get_app(),
-        )
-        if kws:
-            kws.resume()
+        try:
+            speaker = get_speaker()
+            app = get_app()
+            if source == "xiaoai" and self.config.get_app_config("t3_code.mcp_url", "").strip():
+                command = _T3_VOICE_COMMAND.match(text.strip())
+                if command:
+                    await speaker.abort_xiaoai()
+                    prompt = command[1].strip()
+                    if prompt:
+                        app.submit_t3_voice_task(prompt, speaker)
+                    else:
+                        await speaker.play(text="请告诉我想让 T3 Code 做什么。")
+                    return
+            should_wakeup = await before_wakeup(speaker, text, source, app)
+        finally:
+            if kws:
+                kws.resume()
         logger.info(f"[Wakeup] before_wakeup returned: {should_wakeup}")
         if should_wakeup is not None:
             await self.reset_all_sessions()

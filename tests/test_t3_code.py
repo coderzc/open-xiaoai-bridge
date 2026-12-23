@@ -7,8 +7,9 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from aiohttp import web
 
-from config import APP_CONFIG, before_wakeup
+from config import APP_CONFIG
 from core.t3_code import T3CodeError, run_voice_task
+from core.wakeup_session import WakeupSessionManager
 
 
 class T3CodeTests(unittest.IsolatedAsyncioTestCase):
@@ -138,12 +139,25 @@ class T3VoiceRoutingTests(unittest.IsolatedAsyncioTestCase):
     async def test_native_voice_command_dispatches_only_when_enabled(self):
         speaker = AsyncMock()
         app = Mock()
-        with patch.dict(APP_CONFIG, {"t3_code": {}}):
-            await before_wakeup(speaker, "让 T3 Code，检查测试", "xiaoai", app)
-        app.submit_t3_voice_task.assert_not_called()
+        manager = WakeupSessionManager()
+        hook = AsyncMock(return_value=None)
+        settings = {"wakeup.before_wakeup": hook}
 
-        with patch.dict(APP_CONFIG, {"t3_code": {"mcp_url": "https://remote.example/mcp"}}):
-            await before_wakeup(speaker, "让 T3 Code，检查测试", "xiaoai", app)
+        def get_config(key, default=None):
+            return settings.get(key, default)
+
+        with (
+            patch.object(manager.config, "get_app_config", side_effect=get_config),
+            patch("core.wakeup_session.get_app", return_value=app),
+            patch("core.wakeup_session.get_speaker", return_value=speaker),
+        ):
+            await manager.wakeup("让 T3 Code，检查测试", "xiaoai")
+            app.submit_t3_voice_task.assert_not_called()
+            hook.assert_awaited_once()
+
+            settings["t3_code.mcp_url"] = "https://remote.example/mcp"
+            await manager.wakeup("让 T3 Code，检查测试", "xiaoai")
+            hook.assert_awaited_once()
         speaker.abort_xiaoai.assert_awaited_once()
         app.submit_t3_voice_task.assert_called_once_with("检查测试", speaker)
 

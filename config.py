@@ -1,5 +1,4 @@
 import asyncio
-import re
 import socket
 import subprocess
 import sys
@@ -87,18 +86,6 @@ async def before_wakeup(speaker, text, source, app):
         return None
 
     if source == "xiaoai":
-        t3_url = APP_CONFIG.get("t3_code", {}).get("mcp_url", "")
-        if t3_url.strip():
-            t3_command = re.match(r"^让\s*(?:T\s*3(?:\s*Code)?|提三)\s*[，,:：]?\s*(.*)$", text.strip(), re.I)
-            if t3_command:
-                await speaker.abort_xiaoai()
-                prompt = t3_command[1].strip()
-                if prompt:
-                    app.submit_t3_voice_task(prompt, speaker)
-                else:
-                    await speaker.play(text="请告诉我想让 T3 Code 做什么。")
-                return None
-
         # --- 示例四：小爱指令按用户名路由到不同 Session ---
         # if text == "召唤小美":
         #     app.set_openclaw_session_key("agent:xiaomei:open-xiaoai-bridge")
@@ -251,7 +238,7 @@ APP_CONFIG = {
         "OTA_URL": "http://127.0.0.1:8003/xiaozhi/ota/",
         "WEBSOCKET_URL": "ws://127.0.0.1:8000/xiaozhi/v1/",
         "WEBSOCKET_ACCESS_TOKEN": "", #（可选）一般用不到这个值
-        "DEVICE_ID": "", #（可选）默认自动生成
+        "DEVICE_ID": "a2:a1:88:c5:51:df", #（可选）默认自动生成
         "VERIFICATION_CODE": "", # 首次登陆时，验证码会在这里更新
     },
     "xiaoai": {
