@@ -22,6 +22,8 @@ class WakeupSessionManager:
         self._openai_task: asyncio.Task | None = None
         self._qwenpaw_controller = None
         self._qwenpaw_task: asyncio.Task | None = None
+        self._codex_controller = None
+        self._codex_task: asyncio.Task | None = None
         self._xiaozhi_future: asyncio.Future | None = None
 
     def _get_loop(self):
@@ -77,6 +79,7 @@ class WakeupSessionManager:
         if self._qwenpaw_task and not self._qwenpaw_task.done():
             loop.call_soon_threadsafe(self._qwenpaw_task.cancel)
 
+        loop.call_soon_threadsafe(self._interrupt_codex)
         asyncio.run_coroutine_threadsafe(self._stop_device_playback(), loop)
 
         from core.xiaoai import XiaoAI
@@ -129,6 +132,7 @@ class WakeupSessionManager:
             self._openclaw_controller,
             self._openai_controller,
             self._qwenpaw_controller,
+            self._codex_controller,
         ):
             if controller and controller.is_active():
                 return controller.consume_xiaoai_recognize_result(
@@ -161,6 +165,8 @@ class WakeupSessionManager:
             "qwenpaw", {}
         ).get("session_key", "agent:default:open-xiaoai-bridge")
         QwenPawManager._session_key = default_qwenpaw_session_key
+        from core.codex import CodexManager
+        CodexManager._session_key = self.config.get_app_config("codex.session_key", "default")
 
         if kws:
             kws.pause()
@@ -182,6 +188,13 @@ class WakeupSessionManager:
             await self._start_openai_conversation()
         elif should_wakeup == "qwenpaw":
             await self._start_qwenpaw_conversation()
+        elif should_wakeup == "codex" and CodexManager.is_enabled():
+            loop = self._get_loop()
+            if asyncio.get_running_loop() is loop:
+                await self._start_codex_conversation()
+            else:
+                future = asyncio.run_coroutine_threadsafe(self._start_codex_conversation(), loop)
+                await asyncio.wrap_future(future)
         elif should_wakeup == "xiaozhi":
             self.on_wakeup()
 
@@ -261,6 +274,36 @@ class WakeupSessionManager:
             if kws:
                 kws.resume()
 
+    def _interrupt_codex(self):
+        from core.codex import CodexManager
+
+        if self._codex_controller:
+            self._codex_controller.stop()
+        if self._codex_task and not self._codex_task.cancelling():
+            self._codex_task.cancel()
+        CodexManager.interrupt()
+
+    async def _start_codex_conversation(self):
+        from core.codex_conversation import CodexConversationController
+
+        kws = get_kws()
+        controller = CodexConversationController()
+        self._codex_controller = controller
+        task = asyncio.create_task(controller.start())
+        self._codex_task = task
+        if kws:
+            kws.pause()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+        finally:
+            if self._codex_task is task:
+                self._codex_controller = None
+                self._codex_task = None
+                if kws:
+                    kws.resume()
+
     async def reset_all_sessions(self):
         """Reset all active sessions before starting a new one.
 
@@ -288,6 +331,12 @@ class WakeupSessionManager:
             self._openai_controller.stop()
         if self._qwenpaw_controller and self._qwenpaw_controller.is_active():
             self._qwenpaw_controller.stop()
+
+        loop = self._get_loop()
+        if asyncio.get_running_loop() is loop:
+            self._interrupt_codex()
+        else:
+            loop.call_soon_threadsafe(self._interrupt_codex)
 
         # Stop all audio playback on the device
         await self._stop_device_playback()

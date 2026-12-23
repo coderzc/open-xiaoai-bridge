@@ -1,4 +1,5 @@
 import asyncio
+import os
 import socket
 import subprocess
 import sys
@@ -16,6 +17,9 @@ import requests
 #     return f"agent:main:session-{uuid.uuid4().hex[:8]}"
 
 
+CODEX_ENABLED = os.getenv("CODEX_ENABLE", "").lower() in ("1", "true", "yes")
+
+
 async def before_wakeup(speaker, text, source, app):
     """
     处理收到的用户消息，并决定是否唤醒 AI。
@@ -31,6 +35,7 @@ async def before_wakeup(speaker, text, source, app):
     返回值：
         "openclaw" — 进入 OpenClaw 连续对话流程
         "openai"   — 进入 OpenAI 兼容服务连续对话流程（例如 Hermes Agent API Server）
+        "codex"    — Codex continuous conversation
         "qwenpaw"  — 进入 QwenPaw 连续对话流程
         "xiaozhi"  — 进入小智 AI 流程
         None       — 不做额外处理（可在此自行调用 app.send_to_openclaw 等）
@@ -79,6 +84,10 @@ async def before_wakeup(speaker, text, source, app):
             await speaker.play(text="小爪来了")
             return "qwenpaw"
 
+        if CODEX_ENABLED and "小科" in text:
+            await speaker.play(text="小科来了")
+            return "codex"
+
         if "小智" in text:
             await speaker.play(text="小智来了")
             return "xiaozhi"
@@ -103,6 +112,15 @@ async def before_wakeup(speaker, text, source, app):
         if text == "召唤小爪":
             await speaker.abort_xiaoai()
             return "qwenpaw"  # QwenPaw continuous conversation
+
+        if CODEX_ENABLED and text == "召唤小科":
+            await speaker.abort_xiaoai()
+            return "codex"
+
+        if CODEX_ENABLED and "让小科" in text:
+            await speaker.abort_xiaoai()
+            await app.send_to_codex_and_play_reply(text.replace("让小科", "", 1))
+            return None
 
         if text == "召唤小智":
             await speaker.abort_xiaoai()
@@ -139,6 +157,7 @@ async def after_wakeup(speaker, source=None, session_key=None):
         - 'xiaozhi': 小智对话超时退出
         - 'openclaw': OpenClaw 连续对话退出
         - 'openai': OpenAI 兼容服务连续对话退出
+        - 'codex': Codex continuous conversation ended
         - 'qwenpaw': QwenPaw 连续对话退出
     - session_key: 当前 OpenClaw/OpenAI/QwenPaw 后端 session_key
         可据此区分是哪个 Agent 退出，例如播放不同的退出提示语
@@ -163,6 +182,8 @@ async def after_wakeup(speaker, source=None, session_key=None):
         await speaker.play(text="小黑，再见")
     if source == "qwenpaw":
         await speaker.play(text="小爪，再见")
+    if source == "codex":
+        await speaker.play(text="小科，再见")
     if source == "xiaozhi":
         await speaker.play(text="小智，再见")
 
@@ -179,6 +200,7 @@ APP_CONFIG = {
             "小黑你好",
             "你好小爪",
             "小爪你好",
+            *(["你好小科", "小科你好"] if CODEX_ENABLED else []),
         ],
         # 静音多久后自动退出唤醒（秒）
         "timeout": 20,
@@ -327,6 +349,22 @@ APP_CONFIG = {
         "rule_prompt": "注意：将结果处理成纯文字版，不要返回任何 markdown 格式，也不要包含任何代码块，并将字数控制在300字以内",
         "rule_prompt_for_skill": "注意：这条消息是主人通过小爱音箱发送的，他看不到你回复的文字。字数控制在300字以内",
         "extra_body": {},
+    },
+    "codex": {
+        "url": os.getenv("CODEX_URL", "ws://127.0.0.1:4500"),
+        "token": os.getenv("CODEX_TOKEN", ""),
+        "cwd": None,
+        "sandbox": "read-only",  # read-only | workspace-write | danger-full-access
+        "model": None,
+        "input_mode": "local_asr",
+        "session_key": "default",
+        "persist_session": True,
+        "response_timeout": 120,
+        "tts_speaker": "xiaoai",
+        "tts_speed": 1.0,
+        "session_tts_speakers": {},
+        "exit_keywords": ["退出", "停止", "再见"],
+        "rule_prompt": "请用简短中文回答，适合音箱播报，避免 Markdown 和代码块，控制在 300 字以内。",
     },
     # QwenPaw Configuration
     # 需先启动 QwenPaw: qwenpaw app

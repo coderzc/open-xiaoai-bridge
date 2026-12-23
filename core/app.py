@@ -25,6 +25,7 @@ from core.services.protocols.typing import (
 )
 from core.openclaw import OpenClawManager
 from core.openai import OpenAIManager
+from core.codex import CodexManager
 from core.qwenpaw import QwenPawManager
 from core.services.api_server import APIServer
 
@@ -41,6 +42,7 @@ class MainApp:
         enable_openclaw: bool = False,
         enable_openai: bool = False,
         enable_qwenpaw: bool = False,
+        enable_codex: bool = False,
     ):
         """Get singleton instance.
 
@@ -55,6 +57,7 @@ class MainApp:
                 enable_openclaw=enable_openclaw,
                 enable_openai=enable_openai,
                 enable_qwenpaw=enable_qwenpaw,
+                enable_codex=enable_codex,
             )
         return cls._instance
 
@@ -64,6 +67,7 @@ class MainApp:
         enable_openclaw: bool = False,
         enable_openai: bool = False,
         enable_qwenpaw: bool = False,
+        enable_codex: bool = False,
     ):
         """Initialize the main application.
 
@@ -84,6 +88,7 @@ class MainApp:
         self._enable_openclaw = enable_openclaw
         self._enable_openai = enable_openai
         self._enable_qwenpaw = enable_qwenpaw
+        self._enable_codex = enable_codex
 
         # Device state
         self.device_state = DeviceState.IDLE
@@ -142,6 +147,12 @@ class MainApp:
                 "Either enable audio input or disable XiaoZhi."
             )
         
+        codex_local_asr = self._enable_codex and (
+            self.config.get_app_config("codex.input_mode", "local_asr") == "local_asr"
+        )
+        if self._enable_codex:
+            CodexManager.initialize_from_config()
+
         if not audio_input_enabled:
             local_asr_backends = []
             if (
@@ -162,6 +173,8 @@ class MainApp:
                 == "local_asr"
             ):
                 local_asr_backends.append("QwenPaw")
+            if codex_local_asr:
+                local_asr_backends.append("Codex")
             if local_asr_backends:
                 raise RuntimeError(
                     "Audio input is disabled (AUDIO_INPUT_ENABLE=false) but "
@@ -219,6 +232,7 @@ class MainApp:
             or self._enable_openclaw
             or self._enable_openai
             or self._enable_qwenpaw
+            or self._enable_codex
         ):
             # Check audio input via env var (same as Rust), default True
             # Supports: "true"/"false", "1"/"0", "yes"/"no", "on"/"off"
@@ -236,7 +250,8 @@ class MainApp:
 
             # Pre-warm local ASR only when an enabled backend is configured to use it.
             if audio_input_enabled and (
-                (
+                codex_local_asr
+                or (
                     self._enable_openclaw
                     and self.config.get_app_config("openclaw.input_mode", "local_asr")
                     == "local_asr"
@@ -392,6 +407,12 @@ class MainApp:
             )
 
         if self.loop and self.loop.is_running():
+            if CodexManager.is_enabled():
+                cleanup = asyncio.run_coroutine_threadsafe(CodexManager.close(), self.loop)
+                try:
+                    cleanup.result(timeout=6)
+                except Exception as exc:
+                    logger.warning(f"[MainApp] Codex shutdown failed: {type(exc).__name__}")
             self.loop.call_soon_threadsafe(self.loop.stop)
 
         if self.loop_thread and self.loop_thread.is_alive():
@@ -515,3 +536,22 @@ class MainApp:
     def set_qwenpaw_session_key(self, session_key: str):
         """Override the QwenPaw session key at runtime."""
         QwenPawManager.set_session_key(session_key)
+
+    async def _send_codex(self, text: str, wait_response: bool, play: bool) -> str | None:
+        if not CodexManager.is_enabled() or not text.strip():
+            return None
+        if play and CodexManager._rule_prompt:
+            text += "\n" + CodexManager._rule_prompt
+        request = CodexManager.send(text, wait_response, play=play)
+        if asyncio.get_running_loop() is self.loop:
+            return await request
+        return await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(request, self.loop))
+
+    async def send_to_codex(self, text: str, wait_response: bool = False) -> str | None:
+        return await self._send_codex(text, wait_response, play=False)
+
+    async def send_to_codex_and_play_reply(self, text: str, wait_response: bool = False) -> str | None:
+        return await self._send_codex(text, wait_response, play=True)
+
+    def set_codex_session_key(self, session_key: str):
+        CodexManager._session_key = session_key
