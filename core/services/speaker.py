@@ -236,3 +236,5 @@ class SpeakerManager:
                 )
         except Exception:
             return CommandResult("error", res, -1)
+        # An empty or unparsable reply must still yield a result, not None
+        return CommandResult("error", res, -1)

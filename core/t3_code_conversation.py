@@ -41,5 +41,6 @@ class T3CodeConversationController(ExternalConversationController):
 
     async def _play_tts(self, text):
         speaker = get_speaker()
-        if speaker:
-            await speaker.play(text=text, blocking=True, timeout=30000)
+        # Keep the default 10 minute timeout: long replies take minutes to read
+        if speaker and not await speaker.play(text=text, blocking=True):
+            logger.warning("Reply playback failed or timed out", module=self.LOG_MODULE)
