@@ -3,12 +3,13 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, Mock, call, patch
 
 from aiohttp import web
 
 from config import APP_CONFIG
 from core.t3_code import T3CodeError, run_voice_task
+from core.t3_code_conversation import T3CodeConversationController
 from core.wakeup_session import WakeupSessionManager
 
 
@@ -160,6 +161,89 @@ class T3VoiceRoutingTests(unittest.IsolatedAsyncioTestCase):
             hook.assert_awaited_once()
         speaker.abort_xiaoai.assert_awaited_once()
         app.submit_t3_voice_task.assert_called_once_with("检查测试", speaker)
+
+    async def test_continuous_wake_starts_t3_session(self):
+        speaker = AsyncMock()
+        app = Mock()
+        manager = WakeupSessionManager()
+        get_config = manager.config.get_app_config
+
+        def configured(key, default=None):
+            if key == "t3_code.mcp_url":
+                return "https://remote.example/mcp"
+            return get_config(key, default)
+
+        with (
+            patch.object(manager.config, "get_app_config", side_effect=configured),
+            patch.object(manager, "reset_all_sessions", new_callable=AsyncMock) as reset_sessions,
+            patch("core.wakeup_session.get_app", return_value=app),
+            patch("core.wakeup_session.get_speaker", return_value=speaker),
+        ):
+            await manager.wakeup("召唤 T3 Code", "xiaoai")
+        speaker.abort_xiaoai.assert_awaited_once()
+        reset_sessions.assert_awaited_once()
+        app.start_t3_conversation.assert_called_once_with()
+        app.submit_t3_voice_task.assert_not_called()
+
+    async def test_continuous_turns_use_native_asr_until_exit(self):
+        manager = WakeupSessionManager()
+        speaker = AsyncMock()
+        controller = T3CodeConversationController()
+        messages = iter(["检查测试", "解释结果", "再见"])
+
+        async def wake_up(*, awake, silent=False):
+            if awake:
+                self.assertTrue(silent)
+                self.assertTrue(manager.consume_xiaoai_asr_result("dialog", next(messages), True, False))
+
+        speaker.wake_up.side_effect = wake_up
+        with (
+            patch("core.t3_code_conversation.T3CodeConversationController", return_value=controller),
+            patch("core.t3_code_conversation.get_speaker", return_value=speaker),
+            patch("core.external_conversation.get_speaker", return_value=speaker),
+            patch("core.t3_code_conversation.run_voice_task", new_callable=AsyncMock) as run,
+            patch.object(controller, "_stop_recording", new_callable=AsyncMock),
+            patch.object(controller, "_start_recording", new_callable=AsyncMock),
+            patch.object(controller, "_play_notify", new_callable=AsyncMock),
+            patch.object(controller, "_call_after_wakeup", new_callable=AsyncMock) as exit_hook,
+        ):
+            run.side_effect = ["测试通过", "没有失败项"]
+            await asyncio.wait_for(manager.start_t3_conversation(), timeout=2)
+        self.assertEqual(run.await_args_list, [call("检查测试"), call("解释结果")])
+        self.assertEqual(speaker.play.await_args_list, [
+            call(text="测试通过", blocking=True, timeout=30000),
+            call(text="没有失败项", blocking=True, timeout=30000),
+        ])
+        exit_hook.assert_awaited_once()
+        self.assertFalse(controller.is_active())
+        self.assertIsNone(manager._t3_conversation_task)
+
+    async def test_interrupt_cancels_pending_t3_reply(self):
+        manager = WakeupSessionManager()
+        controller = T3CodeConversationController()
+        awaiting_reply = asyncio.Event()
+
+        async def wait_for_reply(_):
+            awaiting_reply.set()
+            await asyncio.Future()
+
+        with (
+            patch("core.t3_code_conversation.T3CodeConversationController", return_value=controller),
+            patch.object(controller, "_wait_for_xiaoai_asr_text", AsyncMock(return_value="检查测试")),
+            patch.object(controller, "_stop_recording", new_callable=AsyncMock),
+            patch.object(controller, "_start_recording", new_callable=AsyncMock),
+            patch.object(controller, "_play_notify", new_callable=AsyncMock),
+            patch.object(controller, "_play_tts", new_callable=AsyncMock) as play,
+            patch("core.t3_code_conversation.run_voice_task", side_effect=wait_for_reply),
+        ):
+            conversation = asyncio.create_task(manager.start_t3_conversation())
+            await asyncio.wait_for(awaiting_reply.wait(), timeout=2)
+            manager._stop_t3_conversation()
+            with self.assertRaises(asyncio.CancelledError):
+                await conversation
+        self.assertFalse(controller.is_active())
+        self.assertIsNone(manager._t3_conversation_task)
+        play.assert_not_awaited()
 
 
 if __name__ == "__main__":

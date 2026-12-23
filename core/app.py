@@ -412,10 +412,19 @@ class MainApp:
 
     def submit_t3_voice_task(self, prompt, speaker):
         """Schedule remote T3 Code work on the main service loop."""
+        self._schedule_t3_task(self._run_t3_voice_task, prompt, speaker)
+
+    def start_t3_conversation(self):
+        """Schedule the T3 Code conversation on the main service loop."""
+        from core.wakeup_session import EventManager
+
+        self._schedule_t3_task(EventManager.start_t3_conversation)
+
+    def _schedule_t3_task(self, callback, *args):
         def start_task():
             if self.shutdown_requested:
                 return
-            task = self.loop.create_task(self._run_t3_voice_task(prompt, speaker))
+            task = self.loop.create_task(callback(*args))
             self._t3_voice_tasks.add(task)
             task.add_done_callback(self._t3_voice_tasks.discard)
 

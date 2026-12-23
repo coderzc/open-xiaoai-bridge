@@ -121,7 +121,7 @@ async def submit_voice_turn(session, arguments, *, url, fixed_thread_id, project
     return thread_id, run_id
 
 
-async def run_voice_task(prompt, on_accepted, *, timeout=300):
+async def run_voice_task(prompt, on_accepted=None, *, timeout=300):
     url = mcp_url()
     fixed_thread_id = setting("thread_id")
     project_id = setting("project_id")
@@ -147,7 +147,8 @@ async def run_voice_task(prompt, on_accepted, *, timeout=300):
             thread_id, run_id = await submit_voice_turn(
                 session, arguments, url=url, fixed_thread_id=fixed_thread_id, project_id=project_id,
             )
-            await on_accepted()
+            if on_accepted is not None:
+                await on_accepted()
 
             while True:
                 result = await call_tool(session, "t3_thread_wait", {

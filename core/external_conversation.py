@@ -419,8 +419,15 @@ class ExternalConversationController:
 
     def _resolve_xiaoai_asr_future(self, text: str):
         """Resolve the pending XiaoAI ASR future on the owner loop."""
-        if self._xiaoai_asr_future and not self._xiaoai_asr_future.done():
-            self._loop.call_soon_threadsafe(self._xiaoai_asr_future.set_result, text)
+        future = self._xiaoai_asr_future
+        if future is None:
+            return
+
+        def resolve():
+            if not future.done():
+                future.set_result(text)
+
+        self._loop.call_soon_threadsafe(resolve)
 
     def _cancel_xiaoai_asr_future(self):
         """Cancel any pending XiaoAI ASR future."""
