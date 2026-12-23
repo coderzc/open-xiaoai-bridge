@@ -460,7 +460,7 @@ class MainApp:
 
     async def _check_t3_connection(self):
         """Verify the T3 Code endpoint and credentials once at startup."""
-        from core.t3_code import check_connection
+        from core.t3_code import check_connection, runtime_mode
 
         mode = self.config.get_app_config("t3_code.input_mode", "local_asr")
         try:
@@ -471,7 +471,7 @@ class MainApp:
                 "run `uv run python -m core.t3_code` to authorize if needed"
             )
             return
-        logger.info(f"[T3 Code] Connected to {endpoint} (input_mode={mode})")
+        logger.info(f"[T3 Code] Connected to {endpoint} (input_mode={mode}, runtime_mode={runtime_mode()})")
 
     async def _run_t3_voice_task(self, prompt, speaker):
         from core.t3_code import run_voice_task

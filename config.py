@@ -307,6 +307,9 @@ APP_CONFIG = {
         "project_id": "",
         "thread_id": "",
         "worktree_base": "",
+        # 新建线程的权限模式，不能超过授权时选择的等级：
+        #   "approval-required"（Supervised，默认）/ "auto-accept-edits" / "auto" / "full-access"
+        "runtime_mode": "approval-required",
         "auth_file": "",
     },
     # OpenAI-compatible Service Configuration

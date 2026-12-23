@@ -64,6 +64,18 @@ def mcp_url():
     return url
 
 
+RUNTIME_MODES = ("approval-required", "auto-accept-edits", "auto", "full-access")
+DEFAULT_RUNTIME_MODE = "approval-required"
+
+
+def runtime_mode():
+    """Permission mode for threads the bridge creates; T3 caps it at the authorized level."""
+    mode = setting("runtime_mode") or DEFAULT_RUNTIME_MODE
+    if mode not in RUNTIME_MODES:
+        raise T3CodeError(f"t3_code.runtime_mode must be one of: {', '.join(RUNTIME_MODES)}")
+    return mode
+
+
 def token_path():
     return Path(setting("auth_file") or "~/.config/open-xiaoai-bridge/t3-code.json").expanduser()
 
@@ -108,9 +120,15 @@ async def submit_voice_turn(session, arguments, *, url, fixed_thread_id, project
     thread_id = fixed_thread_id
     if not thread_id:
         worktree_base = setting("worktree_base")
+        mode = runtime_mode()
         auth_file = token_path()
         state_file = auth_file.with_name(f"{auth_file.name}.threads.json")
-        key = json.dumps([url, project_id, worktree_base])
+        # A thread keeps its permission mode, so a new mode needs its own thread.
+        # The default mode keeps the original key so existing thread records stay valid.
+        parts = [url, project_id, worktree_base]
+        if mode != DEFAULT_RUNTIME_MODE:
+            parts.append(mode)
+        key = json.dumps(parts)
         # Concurrent commands in the bridge must share the first successfully created thread.
         async with _thread_creation_lock:
             try:
@@ -119,7 +137,7 @@ async def submit_voice_turn(session, arguments, *, url, fixed_thread_id, project
                 threads = {}
             thread_id = threads.get(key)
             if not thread_id:
-                launch = dict(arguments, projectId=project_id, title="小爱语音任务", runtimeMode="approval-required")
+                launch = dict(arguments, projectId=project_id, title="小爱语音任务", runtimeMode=mode)
                 if worktree_base:
                     launch["workspaceStrategy"] = {"type": "worktree", "baseRef": worktree_base}
                 submitted = await call_tool(session, "t3_thread_launch", launch)
@@ -165,6 +183,7 @@ async def check_connection(*, timeout=15):
     """
     url = mcp_url()
     require_target()
+    runtime_mode()
     token = load_token(url)
     async with asyncio.timeout(timeout):
         async with connect(url, token=token) as session:
@@ -180,6 +199,7 @@ async def run_voice_task(prompt, on_accepted=None, *, timeout=300):
     fixed_thread_id = setting("thread_id")
     project_id = setting("project_id")
     require_target()
+    runtime_mode()
     token = load_token(url)
 
     arguments = {
