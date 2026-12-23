@@ -574,7 +574,8 @@ Docker Compose 用户可取消示例中三个 Codex 环境变量和会话卷的�
 
 - 说「你好小科」或「小爱同学，召唤小科」进入连续对话。说「退出」结束对话，喊「小爱同学」打断当前任务和播放。
 - 说「小爱同学，让小科介绍一下当前项目」单次提问并播报。首次提问才建立连接。HTTP 401 表示需要核对两端令牌。
-- `codex.cwd` 填 Codex 主机上的项目绝对路径，`model` 留空使用服务端默认模型。Bridge 请求只读沙箱和 `never` 审批策略，拒绝交互式工具请求。按需在服务端限制 MCP 工具权限。
+- `codex.cwd` 填 Codex 主机上的项目绝对路径，`model` 留空使用服务端默认模型。
+- 在 `config.py` 中设置 `codex.sandbox`，默认 `read-only`（只读）。`workspace-write` 允许写入工作区，`danger-full-access` 关闭 Codex 沙箱限制。重启 Bridge 后，新建和恢复的会话都会请求所选权限。Bridge 使用 `never` 审批策略，拒绝交互式工具请求。MCP 工具权限由服务端单独控制。
 - `input_mode` 支持 `local_asr` 和 `xiaoai_asr`。语音合成沿用 [TTS 配置](#-tts-配置)，默认使用小爱音色。只播报最终回复。
 - 默认等待 120 秒，可修改 `response_timeout`。超时或打断时尝试取消远端 Turn。断线后下次提问重连，避免自动重发已提交的任务。
 - 默认按服务地址、工作目录和 `session_key` 隔离线程。在 `before_wakeup` 返回 `"codex"` 前可调用 `app.set_codex_session_key("work")`。线程映射保存在 `app/codex/sessions.json`。设置 `persist_session=False` 可仅在当前进程内复用线程。

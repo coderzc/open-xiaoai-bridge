@@ -52,7 +52,12 @@ class CodexClient:
         if endpoint.query or endpoint.fragment or endpoint.password:
             raise ValueError("Use CODEX_TOKEN for credentials, not URL parameters")
         self.timeout = float(config.get("response_timeout", 120))
-        self.options = {"sandbox": "read-only", "approvalPolicy": "never"}
+        sandbox = config.get("sandbox", "read-only")
+        if sandbox not in ("read-only", "workspace-write", "danger-full-access"):
+            raise ValueError(
+                "codex.sandbox must be read-only, workspace-write or danger-full-access"
+            )
+        self.options = {"sandbox": sandbox, "approvalPolicy": "never"}
         for key in ("cwd", "model"):
             if config.get(key):
                 self.options[key] = config[key]

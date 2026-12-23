@@ -144,6 +144,27 @@ class CodexBackendTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.requests[-2]["params"]["threadId"], "thread-1")
         self.assertNotIn("test-token", self.path.read_text())
 
+    async def test_sandbox_applies_on_start_and_resume(self):
+        for mode, method in (
+            ("workspace-write", "thread/start"),
+            ("danger-full-access", "thread/resume"),
+            ("read-only", "thread/resume"),
+        ):
+            with self.subTest(mode=mode):
+                client = CodexClient({**self.config, "sandbox": mode}, self.path)
+                try:
+                    self.assertEqual(await client.run("a", "你好"), "最终回复")
+                    request = self.requests[-2]
+                    self.assertEqual(request["method"], method)
+                    self.assertEqual(request["params"]["sandbox"], mode)
+                    self.assertEqual(request["params"]["approvalPolicy"], "never")
+                finally:
+                    await client.close()
+
+    def test_invalid_sandbox_rejected(self):
+        with self.assertRaisesRegex(ValueError, "codex[.]sandbox"):
+            CodexClient({**self.config, "sandbox": "write-all"})
+
     async def test_bad_credentials(self):
         with self.assertRaises(ValueError):
             CodexClient({**self.config, "token": ""})

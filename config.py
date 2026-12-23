@@ -354,6 +354,7 @@ APP_CONFIG = {
         "url": os.getenv("CODEX_URL", "ws://127.0.0.1:4500"),
         "token": os.getenv("CODEX_TOKEN", ""),
         "cwd": None,
+        "sandbox": "read-only",  # read-only | workspace-write | danger-full-access
         "model": None,
         "input_mode": "local_asr",
         "session_key": "default",
