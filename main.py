@@ -39,7 +39,7 @@ enable_api_server = False  # 是否开启 API Server
 
 def setup_config():
     """解析命令行参数和环境变量"""
-    global connect_xiaozhi, enable_api_server, enable_xiaozhi, enable_openclaw, enable_openai, enable_qwenpaw
+    global connect_xiaozhi, enable_api_server, enable_xiaozhi, enable_openclaw, enable_openai, enable_qwenpaw, enable_codex
 
     parser = argparse.ArgumentParser(description="小爱音箱接入 Open XiaoAI")
     parser.parse_args()
@@ -55,6 +55,7 @@ def setup_config():
         "true",
         "yes",
     )
+    enable_codex = os.environ.get("CODEX_ENABLE", "").lower() in ("1", "true", "yes")
     enable_qwenpaw = os.environ.get("QWENPAW_ENABLE", "").lower() in (
         "1",
         "true",
@@ -91,6 +92,7 @@ def setup_config():
         f"QwenPaw: {'启用' if enable_qwenpaw else '禁用'}",
         module="Main",
     )
+    logger.info(f"Codex: {'启用' if enable_codex else '禁用'}", module="Main")
     logger.info(
         f"API Server: {'启用' if enable_api_server else '禁用'}",
         module="Main",
@@ -103,7 +105,7 @@ def run_services(xiaozhi_mode: bool = False):
     Args:
         xiaozhi_mode: 是否启动小智 AI 完整服务（包括 VAD/KWS/GUI）
     """
-    global main_app_instance, enable_api_server, enable_openclaw, enable_openai, enable_qwenpaw
+    global main_app_instance, enable_api_server, enable_openclaw, enable_openai, enable_qwenpaw, enable_codex
 
     # 统一使用 MainApp 管理所有服务
     main_app_instance = MainApp.instance(
@@ -111,6 +113,7 @@ def run_services(xiaozhi_mode: bool = False):
         enable_openclaw=enable_openclaw,
         enable_openai=enable_openai,
         enable_qwenpaw=enable_qwenpaw,
+        enable_codex=enable_codex,
     )
     main_app_instance.run(enable_api_server=enable_api_server)
 

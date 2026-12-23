@@ -6,13 +6,13 @@
 
 [![New](https://img.shields.io/badge/🎉_新功能-OpenClaw_支持_自定义唤醒词_|_连续对话_|_多_Agent_路由_|_克隆音色_|_流式播放-f97316)](https://github.com/coderzc/open-xiaoai-bridge/releases)
 
-**小爱音箱与外部 AI 服务（小智 AI、OpenClaw、OpenAI 兼容服务、QwenPaw）的桥接器**
+**小爱音箱与外部 AI 服务（小智 AI、OpenClaw、OpenAI 兼容服务、QwenPaw、Codex）的桥接器**
 
 打破小爱音箱的封闭生态，灵活接入多种 AI 服务，提供 HTTP API 实现远程控制。
 
 [📺 演示 ①](https://www.bilibili.com/video/BV1DHcBz1Ex7) · [📺 演示 ②](https://www.bilibili.com/video/BV1UQQSBHEvg)
 
-[📖 快速开始](#-快速开始) · [🔊 TTS 配置](#-tts-配置) · [🔌 OpenAI 兼容服务](#-openai-兼容服务) · [🐾 QwenPaw 集成](#-qwenpaw-集成) · [🦞 OpenClaw 集成](#-openclaw-集成) · [🔧 API 文档](#-api-server) · [🐛 常见问题](#-常见问题)
+[📖 快速开始](#-快速开始) · [🔊 TTS 配置](#-tts-配置) · [🔌 OpenAI 兼容服务](#-openai-兼容服务) · [Codex 集成](#codex-集成) · [🐾 QwenPaw 集成](#-qwenpaw-集成) · [🦞 OpenClaw 集成](#-openclaw-集成) · [🔧 API 文档](#-api-server) · [🐛 常见问题](#-常见问题)
 
 > 本项目受 [Open-XiaoAI](https://github.com/idootop/open-xiaoai) 启发，并参考其 `examples/xiaozhi/` 示例演进而来，现已作为独立项目持续维护。
 
@@ -50,9 +50,9 @@
 
 ### 📥 模型文件
 
-如果你启用小智 AI，或 OpenClaw / OpenAI 兼容服务 / QwenPaw 连续对话使用 `local_asr`，需要下载 `VAD + KWS + ASR` 模型文件。
+如果你启用小智 AI，或 OpenClaw / OpenAI 兼容服务 / QwenPaw / Codex 连续对话使用 `local_asr`，需要下载 `VAD + KWS + ASR` 模型文件。
 
-如果 OpenClaw / OpenAI 兼容服务 / QwenPaw 连续对话使用 `xiaoai_asr`，只需要 `VAD + KWS`，不需要本地 ASR 模型。
+如果 OpenClaw / OpenAI 兼容服务 / QwenPaw / Codex 连续对话使用 `xiaoai_asr`，只需要 `VAD + KWS`，不需要本地 ASR 模型。
 
 1. 从 [releases](https://github.com/coderzc/open-xiaoai-bridge/releases/tag/vad-kws-asr-models) 下载模型压缩包
 2. 解压模型文件（路径见下方具体部署方式）
@@ -109,6 +109,7 @@ OPEN_XIAOAI_TOKEN=your-secret-token API_SERVER_ENABLE=1 ./scripts/start.sh
 | `XIAOZHI_ENABLE`     | 启用小智 AI     | 禁用            |
 | `OPENCLAW_ENABLE`    | 启用 OpenClaw | 禁用            |
 | `OPENAI_ENABLE` | 启用 OpenAI 兼容服务 | 禁用        |
+| `CODEX_ENABLE` | 启用 Codex App Server 连接 | 禁用 |
 | `QWENPAW_ENABLE` | 启用 QwenPaw | 禁用        |
 | `API_SERVER_ENABLE`  | 启用 HTTP API | 禁用            |
 | `AUDIO_INPUT_ENABLE` | 启用音频输入（关闭后小智/KWS/local\_asr不可用） | 启用            |
@@ -529,6 +530,55 @@ if "让小黑" in text:
 
 `base_url` 可以直接填到 `/v1`，框架会自动调用 `/chat/completions`；如果你的服务已经给出完整 `/v1/chat/completions` 地址，也可以直接填写完整地址。连续对话会按 `session_key` 保存最近 `history_max_messages` 条上下文；需要隔离多个助手时，可在唤醒前调用 `app.set_openai_session_key("assistant-name")`。
 
+## Codex 集成
+
+Bridge 通过 WebSocket 连接 [Codex App Server](https://developers.openai.com/codex/app-server/)。两者可以在不同机器上运行。Codex 所在机器负责模型登录、项目文件和工具。Bridge 只需要 App Server 的地址和独立的访问令牌。WebSocket 传输仍属实验功能。
+
+### 在 Codex 所在机器启动服务
+
+先运行 `codex login status` 确认已登录。首次部署生成令牌，后续启动复用同一个文件。
+
+```bash
+mkdir -p "$HOME/.codex"
+(umask 077 && openssl rand -hex 32 > "$HOME/.codex/bridge-token")
+```
+
+启动服务并保持进程运行。无需打开 Codex Desktop。
+
+```bash
+codex app-server --listen ws://127.0.0.1:4500 \
+  --ws-auth capability-token \
+  --ws-token-file "$HOME/.codex/bridge-token"
+```
+
+### 在 Bridge 所在机器连接
+
+同机部署可直接使用默认地址。跨机器时，将令牌文件安全复制到 Bridge 用户的 `~/.codex/bridge-token`，限制为仅该用户可读。在 Bridge 端另开终端运行 SSH 隧道，将 `user@codex-host` 换成 Codex 主机的登录地址。
+
+```bash
+ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:4500:127.0.0.1:4500 user@codex-host
+```
+
+在 Bridge 进程中设置以下环境变量。已有支持 WebSocket 的 TLS 反向代理时，可将 `CODEX_URL` 指向 `wss://` 地址，确保代理转发 `Authorization` 请求头。明文 `ws://` 仅用于本机或加密隧道。
+
+```bash
+export CODEX_ENABLE=1
+export CODEX_URL=ws://127.0.0.1:4500
+export CODEX_TOKEN="$(cat "$HOME/.codex/bridge-token")"
+./scripts/start.sh
+```
+
+Docker Compose 用户可取消示例中三个 Codex 环境变量和会话卷的注释。容器的 `127.0.0.1` 指向容器自身，使用容器可达的 WSS 地址，或在同一网络命名空间建立 SSH 隧道。使用已有自定义配置时，将新版 `config.py` 中的 `codex` 配置、唤醒词和钩子分支一并合入。
+
+### 语音与会话
+
+- 说「你好小科」或「小爱同学，召唤小科」进入连续对话。说「退出」结束对话，喊「小爱同学」打断当前任务和播放。
+- 说「小爱同学，让小科介绍一下当前项目」单次提问并播报。首次提问才建立连接。HTTP 401 表示需要核对两端令牌。
+- `codex.cwd` 填 Codex 主机上的项目绝对路径，`model` 留空使用服务端默认模型。Bridge 请求只读沙箱和 `never` 审批策略，拒绝交互式工具请求。按需在服务端限制 MCP 工具权限。
+- `input_mode` 支持 `local_asr` 和 `xiaoai_asr`。语音合成沿用 [TTS 配置](#-tts-配置)，默认使用小爱音色。只播报最终回复。
+- 默认等待 120 秒，可修改 `response_timeout`。超时或打断时尝试取消远端 Turn。断线后下次提问重连，避免自动重发已提交的任务。
+- 默认按服务地址、工作目录和 `session_key` 隔离线程。在 `before_wakeup` 返回 `"codex"` 前可调用 `app.set_codex_session_key("work")`。线程映射保存在 `app/codex/sessions.json`。设置 `persist_session=False` 可仅在当前进程内复用线程。
+
 ## 🐾 QwenPaw 集成
 
 用于接入阿里的 [QwenPaw](https://github.com/agentscope-ai/QwenPaw)。桥接器会调用 QwenPaw 的 HTTP Console 后台任务接口，将小爱音箱识别到的文本发送给指定 Agent，并把回复通过小爱或豆包 TTS 播放出来。
@@ -710,7 +760,7 @@ async def before_wakeup(speaker, text, source, app):
     # 返回 None → 交给小爱原生处理
 ```
 
-**返回值含义：** `"openclaw"` → OpenClaw 连续对话，`"openai"` → OpenAI 兼容服务连续对话，`"qwenpaw"` → QwenPaw 连续对话，`"xiaozhi"` → 小智 AI，`None` → 不处理（用户可自行调用 `app.send_to_openclaw()` / `app.send_to_openai()` / `app.send_to_qwenpaw()` 等方法）
+**返回值含义：** `"openclaw"` → OpenClaw 连续对话，`"openai"` → OpenAI 兼容服务连续对话，`"qwenpaw"` → QwenPaw 连续对话，`"codex"` → Codex 连续对话，`"xiaozhi"` → 小智 AI，`None` → 不处理（用户可自行调用 `app.send_to_openclaw()` / `app.send_to_openai()` / `app.send_to_qwenpaw()` 等方法）
 
 ### 🧠 多 Agent 路由 — 一个唤醒词，一个专属 Agent
 

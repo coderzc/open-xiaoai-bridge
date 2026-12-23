@@ -48,3 +48,6 @@ output/
 config-local.py
 
 **/models
+
+/app/codex/
+/codex/sessions.json

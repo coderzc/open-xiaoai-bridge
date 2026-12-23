@@ -34,6 +34,7 @@ def should_generate_keywords():
         "true",
         "yes",
     )
+    codex_enabled = os.environ.get("CODEX_ENABLE", "").lower() in ("1", "true", "yes")
     qwenpaw_enabled = os.environ.get("QWENPAW_ENABLE", "").lower() in (
         "1",
         "true",
@@ -45,8 +46,9 @@ def should_generate_keywords():
         and not openclaw_enabled
         and not openai_enabled
         and not qwenpaw_enabled
+        and not codex_enabled
     ):
-        return False, "XIAOZHI_ENABLE, OPENCLAW_ENABLE/OPENCLAW_ENABLED, OPENAI_ENABLE and QWENPAW_ENABLE are all disabled"
+        return False, "XIAOZHI_ENABLE, OPENCLAW_ENABLE/OPENCLAW_ENABLED, OPENAI_ENABLE, QWENPAW_ENABLE and CODEX_ENABLE are all disabled"
 
     return True, ""
 
