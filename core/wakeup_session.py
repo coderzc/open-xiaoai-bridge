@@ -177,7 +177,7 @@ class WakeupSessionManager:
             speaker = get_speaker()
             app = get_app()
             should_start_t3 = False
-            if source == "xiaoai" and self.config.get_app_config("t3_code.mcp_url", "").strip():
+            if source == "xiaoai" and app.is_t3_enabled():
                 native_text = text.strip()
                 command = _T3_VOICE_COMMAND.match(native_text)
                 if command or _T3_CONVERSATION_COMMAND.fullmatch(native_text):

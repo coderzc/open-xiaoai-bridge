@@ -97,7 +97,7 @@ cd open-xiaoai-bridge
 # Linux 还需要: pkg-config, patchelf
 
 # 启动（按需设置环境变量）
-API_SERVER_ENABLE=1 XIAOZHI_ENABLE=1 OPENCLAW_ENABLE=1 OPENAI_ENABLE=1 QWENPAW_ENABLE=1 ./scripts/start.sh
+API_SERVER_ENABLE=1 XIAOZHI_ENABLE=1 OPENCLAW_ENABLE=1 OPENAI_ENABLE=1 QWENPAW_ENABLE=1 T3_ENABLE=1 ./scripts/start.sh
 
 # 启用 Client 鉴权（需与音箱端 token 一致）
 OPEN_XIAOAI_TOKEN=your-secret-token API_SERVER_ENABLE=1 ./scripts/start.sh
@@ -111,6 +111,7 @@ OPEN_XIAOAI_TOKEN=your-secret-token API_SERVER_ENABLE=1 ./scripts/start.sh
 | `OPENCLAW_ENABLE`    | 启用 OpenClaw | 禁用            |
 | `OPENAI_ENABLE` | 启用 OpenAI 兼容服务 | 禁用        |
 | `QWENPAW_ENABLE` | 启用 QwenPaw | 禁用        |
+| `T3_ENABLE` | 启用 T3 Code 语音指令 | 禁用        |
 | `API_SERVER_ENABLE`  | 启用 HTTP API | 禁用            |
 | `AUDIO_INPUT_ENABLE` | 启用音频输入（关闭后小智/KWS/local\_asr不可用） | 启用            |
 | `API_SERVER_HOST`    | API 监听地址    | `127.0.0.1`   |
@@ -615,6 +616,8 @@ if "让小爪" in text:
 
 ## 💻 T3 Code 远程集成
 
+设置 `T3_ENABLE=1` 并填写 `t3_code.mcp_url` 后启用。启动时会检查配置、授权和连接，结果打印在 `[T3 Code]` 日志中。
+
 桥接进程直接访问 T3 Code 的 MCP 端点，支持 HTTPS，以及本机或局域网 IP（`192.168.x.x`、`10.x.x.x`、`172.16-31.x.x`、Tailscale `100.x.x.x`）上的 HTTP。单条指令由小爱原生识别触发，提交后播报确认，完成后播报中文摘要。首次语音指令会创建并记录线程，后续指令和 bridge 重启后都会继续用该线程。
 
 1. 在 T3 Code 的 **Settings → Sharing & access** 复制 MCP URL，并填入 `config.py` 的 `APP_CONFIG["t3_code"]["mcp_url"]`。同一台机器可用本机地址。局域网内可直接填写 `http://<T3 机器的局域网 IP>:<端口>/mcp`，此时 T3 Code 需要监听局域网（例如 `t3 serve --lan`），HTTP 不加密，只建议在可信的家庭网络中使用。若使用 T3 Connect 或 Tailscale Serve，填写桥接机器可访问的 HTTPS URL。授权凭据绑定授权时的地址，更换地址后需要重新授权。
@@ -642,7 +645,7 @@ if "让小爪" in text:
    uv run main.py
    ```
 
-4. 对音箱说「小爱同学，召唤 T3」进入连续对话，听到提示音后直接说话。每次播报完会自动恢复监听，说「退出」「停止」或「再见」结束。连续对话默认用本地 VAD + SherpaASR 识别（`input_mode: "local_asr"`，需要 `core/models` 下的 VAD/KWS/ASR 模型，配置 `mcp_url` 后会自动启动本地音频输入），也可以设为 `"xiaoai_asr"` 接管小爱原生识别。只想提交一条指令时，可以说「小爱同学，让 T3 检查这个项目的测试」。
+4. 对音箱说「小爱同学，召唤 T3」进入连续对话，听到提示音后直接说话。每次播报完会自动恢复监听，说「退出」「停止」或「再见」结束。连续对话默认用本地 VAD + SherpaASR 识别（`input_mode: "local_asr"`，需要 `core/models` 下的 VAD/KWS/ASR 模型，启用 T3 后会自动启动本地音频输入），也可以设为 `"xiaoai_asr"` 接管小爱原生识别。只想提交一条指令时，可以说「小爱同学，让 T3 检查这个项目的测试」。
 
 需要审批或补充信息时，在 T3 Code 线程里处理。每轮最多等待五分钟，超时后仍可在 T3 Code 中查看远端任务。
 

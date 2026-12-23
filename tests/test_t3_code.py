@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, Mock, call, patch
 from aiohttp import web
 
 from config import APP_CONFIG
-from core.t3_code import T3CodeError, mcp_url, run_voice_task
+from core.t3_code import T3CodeError, check_connection, mcp_url, run_voice_task
 from core.t3_code_conversation import T3CodeConversationController
 from core.wakeup_session import WakeupSessionManager
 
@@ -122,6 +122,16 @@ class T3CodeTests(unittest.IsolatedAsyncioTestCase):
             await run_voice_task("检查测试", AsyncMock())
         self.assertIsNotNone(raised.exception.subgroup(T3CodeError))
 
+    async def test_startup_check_lists_tools_without_submitting(self):
+        endpoint = await check_connection()
+        self.assertEqual(endpoint, self.settings["mcp_url"].removesuffix("/mcp"))
+        self.assertEqual(self.calls, [])
+
+    async def test_startup_check_reports_missing_authorization(self):
+        Path(self.settings["auth_file"]).unlink()
+        with self.assertRaisesRegex(T3CodeError, "Authorize this"):
+            await check_connection()
+
     async def test_credentials_bound_to_server(self):
         with patch.dict(self.settings, {"mcp_url": "https://other.example/mcp"}):
             with self.assertRaisesRegex(T3CodeError, "Authorize this"):
@@ -175,6 +185,7 @@ class T3VoiceRoutingTests(unittest.IsolatedAsyncioTestCase):
     async def test_native_voice_command_dispatches_only_when_enabled(self):
         speaker = AsyncMock()
         app = Mock()
+        app.is_t3_enabled.return_value = False
         manager = WakeupSessionManager()
         hook = AsyncMock(return_value=None)
         settings = {"wakeup.before_wakeup": hook}
@@ -191,7 +202,7 @@ class T3VoiceRoutingTests(unittest.IsolatedAsyncioTestCase):
             app.submit_t3_voice_task.assert_not_called()
             hook.assert_awaited_once()
 
-            settings["t3_code.mcp_url"] = "https://remote.example/mcp"
+            app.is_t3_enabled.return_value = True
             await manager.wakeup("让 T3 Code，检查测试", "xiaoai")
             hook.assert_awaited_once()
         speaker.abort_xiaoai.assert_awaited_once()

@@ -139,16 +139,48 @@ async def submit_voice_turn(session, arguments, *, url, fixed_thread_id, project
     return thread_id, run_id
 
 
+_REQUIRED_TOOLS = {"t3_thread_launch", "t3_thread_send", "t3_thread_wait"}
+
+
+def load_token(url):
+    try:
+        credentials = json.loads(token_path().read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise T3CodeError("Authorize this T3 Code endpoint first") from None
+    token = credentials.get("access_token")
+    if credentials.get("url") != url or not isinstance(token, str) or not token:
+        raise T3CodeError("Authorize this T3 Code endpoint first")
+    return token
+
+
+def require_target():
+    if not setting("thread_id") and not setting("project_id"):
+        raise T3CodeError("t3_code.project_id or t3_code.thread_id is required")
+
+
+async def check_connection(*, timeout=15):
+    """Validate config and credentials, and confirm the endpoint exposes thread tools.
+
+    Returns the endpoint origin (no path) for logging.
+    """
+    url = mcp_url()
+    require_target()
+    token = load_token(url)
+    async with asyncio.timeout(timeout):
+        async with connect(url, token=token) as session:
+            tools = {tool.name for tool in (await session.list_tools()).tools}
+    if not _REQUIRED_TOOLS <= tools:
+        raise T3CodeError("The MCP connection lacks thread launch, send, or wait access")
+    parsed = urlsplit(url)
+    return f"{parsed.scheme}://{parsed.netloc}"
+
+
 async def run_voice_task(prompt, on_accepted=None, *, timeout=300):
     url = mcp_url()
     fixed_thread_id = setting("thread_id")
     project_id = setting("project_id")
-    if not fixed_thread_id and not project_id:
-        raise T3CodeError("t3_code.project_id or t3_code.thread_id is required")
-    credentials = json.loads(token_path().read_text(encoding="utf-8"))
-    token = credentials.get("access_token")
-    if credentials.get("url") != url or not isinstance(token, str) or not token:
-        raise T3CodeError("Authorize this T3 Code endpoint first")
+    require_target()
+    token = load_token(url)
 
     arguments = {
         "clientRequestId": str(uuid4()),
@@ -243,7 +275,7 @@ async def login():
     )
     async with connect(url, auth=auth) as session:
         tools = {tool.name for tool in (await session.list_tools()).tools}
-        if not {"t3_thread_launch", "t3_thread_send", "t3_thread_wait"} <= tools:
+        if not _REQUIRED_TOOLS <= tools:
             raise T3CodeError("The MCP connection lacks thread launch, send, or wait access")
         projects = []
         cursor = None
