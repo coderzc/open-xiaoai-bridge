@@ -1,4 +1,5 @@
 import asyncio
+import re
 
 from core.ref import (
     get_app,
@@ -12,6 +13,10 @@ from core.utils.config import ConfigManager
 from core.utils.logger import logger
 
 
+_T3_VOICE_COMMAND = re.compile(r"^让\s*(?:T\s*3(?:\s*Code)?|提三)\s*[，,:：]?\s*(.*)$", re.I)
+_T3_CONVERSATION_COMMAND = re.compile(r"^召唤\s*(?:T\s*3(?:\s*Code)?|提三)[。！？!?]?$", re.I)
+
+
 class WakeupSessionManager:
     """Dispatches wakeup events to XiaoZhi or external backend controllers."""
 
@@ -23,6 +28,8 @@ class WakeupSessionManager:
         self._openai_task: asyncio.Task | None = None
         self._qwenpaw_controller = None
         self._qwenpaw_task: asyncio.Task | None = None
+        self._t3_controller = None
+        self._t3_conversation_task: asyncio.Task | None = None
         self._xiaozhi_future: asyncio.Future | None = None
 
     def _get_loop(self):
@@ -104,7 +111,7 @@ class WakeupSessionManager:
         return True
 
     def _stop_external_sessions(self, cancel_tasks: bool) -> bool:
-        """停止 OpenClaw / OpenAI / QwenPaw 连续对话，返回是否有会话被停止。"""
+        """停止 OpenClaw / OpenAI / QwenPaw / T3 连续对话，返回是否有会话被停止。"""
         stopped = False
         for controller, task in (
             (self._openclaw_controller, self._openclaw_task),
@@ -116,7 +123,7 @@ class WakeupSessionManager:
                 stopped = True
             if cancel_tasks and self._cancel_task_threadsafe(task):
                 stopped = True
-        return stopped
+        return self._stop_t3_conversation() or stopped
 
     async def stop_external_conversations(self):
         """停止外部连续对话（播放媒体前调用，避免音乐被 VAD/ASR 误识别为新一轮对话）。
@@ -143,6 +150,17 @@ class WakeupSessionManager:
             def _clear_future(done_future):
                 if self._xiaozhi_future is done_future:
                     self._xiaozhi_future = None
+                # 协程内部抛出的异常不会自动冒泡，这里主动读一次并记录，
+                # 否则会话失败（例如 WS 已被服务端关闭）完全是静默的。
+                if done_future.cancelled():
+                    return
+                exc = done_future.exception()
+                if exc is not None:
+                    logger.error(
+                        f"[Wakeup] XiaoZhi session failed: "
+                        f"{type(exc).__name__}: {exc}",
+                        module="Wakeup",
+                    )
 
             future.add_done_callback(_clear_future)
 
@@ -166,6 +184,7 @@ class WakeupSessionManager:
             self._openclaw_controller,
             self._openai_controller,
             self._qwenpaw_controller,
+            self._t3_controller,
         ):
             if controller and controller.is_active():
                 return controller.consume_xiaoai_recognize_result(
@@ -201,14 +220,24 @@ class WakeupSessionManager:
 
         if kws:
             kws.pause()
-        should_wakeup = await before_wakeup(
-            get_speaker(),
-            text,
-            source,
-            get_app(),
-        )
-        if kws:
-            kws.resume()
+        try:
+            speaker = get_speaker()
+            app = get_app()
+            should_start_t3 = False
+            if source == "xiaoai" and app.is_t3_enabled():
+                native_text = text.strip()
+                command = _T3_VOICE_COMMAND.match(native_text)
+                if command or _T3_CONVERSATION_COMMAND.fullmatch(native_text):
+                    await speaker.abort_xiaoai()
+                    prompt = command[1].strip() if command else ""
+                    if prompt:
+                        app.submit_t3_voice_task(prompt, speaker)
+                        return
+                    should_start_t3 = True
+            should_wakeup = "t3_code" if should_start_t3 else await before_wakeup(speaker, text, source, app)
+        finally:
+            if kws:
+                kws.resume()
         logger.info(f"[Wakeup] before_wakeup returned: {should_wakeup}")
         if should_wakeup is not None:
             await self.reset_all_sessions()
@@ -219,6 +248,8 @@ class WakeupSessionManager:
             await self._start_openai_conversation()
         elif should_wakeup == "qwenpaw":
             await self._start_qwenpaw_conversation()
+        elif should_wakeup == "t3_code":
+            app.start_t3_conversation()
         elif should_wakeup == "xiaozhi":
             self.on_wakeup()
 
@@ -325,6 +356,33 @@ class WakeupSessionManager:
         await self._interrupt_device_playback("reset_all_sessions")
 
         logger.debug("[Wakeup] All sessions reset")
+
+    async def start_t3_conversation(self):
+        """Run a T3 voice session on the application loop."""
+        from core.t3_code_conversation import T3CodeConversationController
+
+        previous = self._t3_conversation_task
+        if previous is not None:
+            if not previous.cancelling():
+                return
+            await asyncio.gather(previous, return_exceptions=True)
+            if self._t3_conversation_task is not None:
+                return
+        kws = get_kws()
+        if kws:
+            kws.pause()
+        self._t3_controller = T3CodeConversationController()
+        self._t3_conversation_task = asyncio.current_task()
+        try:
+            await self._t3_controller.start()
+        finally:
+            self._t3_controller = None
+            self._t3_conversation_task = None
+            if kws:
+                kws.resume()
+
+    def _stop_t3_conversation(self) -> bool:
+        return self._cancel_task_threadsafe(self._t3_conversation_task)
 
 
 EventManager = WakeupSessionManager()

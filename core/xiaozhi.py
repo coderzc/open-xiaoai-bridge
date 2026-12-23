@@ -18,7 +18,7 @@ import threading
 
 import open_xiaoai_server
 
-from core.ref import get_audio_codec, get_speaker, get_vad, set_speech_frames
+from core.ref import get_audio_codec, get_kws, get_speaker, get_vad, set_speech_frames
 from core.services.protocols.protocol import Protocol
 from core.services.protocols.typing import (
     AbortReason,
@@ -106,7 +106,8 @@ class XiaoZhi:
         from core.services.audio.vad import VAD
         VAD.pause()
 
-        if self._audio_codec:
+        # Entering LISTENING must preserve PCM captured during the handshake.
+        if self._audio_codec and state != DeviceState.LISTENING:
             self._audio_codec.stop_streams()
 
         if state == DeviceState.LISTENING:
@@ -137,7 +138,7 @@ class XiaoZhi:
         self.protocol.on_audio_channel_opened = self._on_audio_channel_opened
         self.protocol.on_audio_channel_closed = self._on_audio_channel_closed
 
-        return await self.protocol.connect()
+        return await self.protocol.open_audio_channel()
 
     async def disconnect(self):
         """Disconnect from XiaoZhi server."""
@@ -166,12 +167,9 @@ class XiaoZhi:
 
     def _on_network_error(self, message):
         """Handle network error."""
-        self.set_device_state(DeviceState.IDLE)
-        if self.device_state != DeviceState.CONNECTING:
+        logger.error(f"[XiaoZhi] {message}")
+        if self.device_state == DeviceState.CONNECTING:
             self.set_device_state(DeviceState.IDLE)
-            asyncio.run_coroutine_threadsafe(
-                self.disconnect(), self._app.loop
-            )
 
     def _on_incoming_audio(self, data):
         """Handle incoming audio."""
@@ -200,13 +198,13 @@ class XiaoZhi:
 
     def _on_audio_channel_opened(self):
         """Handle audio channel opened."""
-        self.set_device_state(DeviceState.IDLE)
+        if self.device_state == DeviceState.CONNECTING:
+            self.set_device_state(DeviceState.IDLE)
 
     def _on_audio_channel_closed(self):
-        """Handle audio channel closed."""
-        self.set_device_state(DeviceState.IDLE)
-        if self._audio_codec:
-            self._audio_codec.stop_streams()
+        # An idle session may still be waiting for speech or buffering audio.
+        if self.device_state != DeviceState.IDLE:
+            self.set_device_state(DeviceState.IDLE)
 
     # JSON message handlers
 
@@ -347,8 +345,14 @@ class XiaoZhi:
 
     async def send_abort_speaking(self, reason):
         """Send abort speaking command."""
-        if self.protocol:
-            await self.protocol.send_abort_speaking(reason)
+        if not self.protocol:
+            return
+        # 服务端会主动关闭空闲连接，此时直接发送会抛 ConnectionClosedOK，
+        # 把整个唤醒会话直接打死。发送前先确认通道可用。
+        if not await self.protocol.ensure_connected():
+            logger.error("[XiaoZhi] 小智连接不可用，跳过 abort speaking")
+            return
+        await self.protocol.send_abort_speaking(reason)
 
     # Wakeup session
 
@@ -380,8 +384,13 @@ class XiaoZhi:
         vad = get_vad()
         codec = get_audio_codec()
         speaker = get_speaker()
+        kws = get_kws()
 
         try:
+            if kws:
+                # 会话期间暂停 KWS：KWS 与 VAD 读取同一路音频，同时运行会让
+                # 两边的语音判定互相干扰（详见 kws/__init__.py 的 Silero 说明）。
+                kws.pause()
             while True:
                 self.set_device_state(DeviceState.IDLE)
                 await self.send_abort_speaking(AbortReason.ABORT)
@@ -413,10 +422,18 @@ class XiaoZhi:
                     f"VAD detected speech, buffer size: {len(event_data or b'')}",
                     module="XiaoZhi",
                 )
-                set_speech_frames(event_data)
+                # Capture immediately while IDLE prevents the encoder from draining PCM.
                 if codec:
                     codec.input_stream.start_stream()
-                await self.send_start_listening(ListeningMode.MANUAL)
+                try:
+                    ready = await asyncio.wait_for(self._prepare_listening(), timeout=10)
+                except asyncio.TimeoutError:
+                    logger.error("[XiaoZhi] Timed out buffering speech during reconnect")
+                    return
+                if not ready:
+                    logger.error("[XiaoZhi] Could not reconnect for speech capture")
+                    return
+                set_speech_frames(event_data)
                 self.set_device_state(DeviceState.LISTENING)
 
                 # Wait for silence
@@ -441,11 +458,20 @@ class XiaoZhi:
             logger.debug("Wakeup session cancelled", module="XiaoZhi")
             raise
         finally:
+            if kws:
+                kws.resume()
             if vad:
                 vad.pause()
             self.set_device_state(DeviceState.IDLE)
             self._vad_future = None
             self._tts_stop_future = None
+
+    async def _prepare_listening(self):
+        """Bound the capture backlog to ten seconds of 16 kHz mono PCM."""
+        if not await self.protocol.ensure_connected():
+            return False
+        await self.send_start_listening(ListeningMode.MANUAL)
+        return True
 
     async def _wait_vad_event(self, timeout=None):
         """Wait for a VAD event (speech/silence)."""

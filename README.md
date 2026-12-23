@@ -6,7 +6,7 @@
 
 [![New](https://img.shields.io/badge/🎉_新功能-OpenClaw_支持_自定义唤醒词_|_连续对话_|_多_Agent_路由_|_克隆音色_|_流式播放-f97316)](https://github.com/coderzc/open-xiaoai-bridge/releases)
 
-**小爱音箱与外部 AI 服务（小智 AI、OpenClaw、OpenAI 兼容服务、QwenPaw）的桥接器**
+**小爱音箱与外部 AI 服务（小智 AI、OpenClaw、OpenAI 兼容服务、QwenPaw、T3 Code）的桥接器**
 
 打破小爱音箱的封闭生态，灵活接入多种 AI 服务，提供 HTTP API 实现远程控制。
 
@@ -24,6 +24,7 @@
 
 | 功能                 | 说明                                                                             |
 | ------------------ | ------------------------------------------------------------------------------ |
+| 💻 **T3 Code 集成** | 通过远程 MCP 创建语音任务，提交后确认，完成后播报中文摘要 |
 | 🔌 **OpenAI 兼容服务** | 接入 Hermes Agent API Server、OpenAI、Ollama、LM Studio 等 `/v1/chat/completions` 服务 |
 | 🐾 **QwenPaw 集成**   | 接入 [QwenPaw](https://github.com/agentscope-ai/QwenPaw) HTTP Console 任务接口，支持指定 Agent 和会话 |
 | 🦞 **OpenClaw 集成** | 接入 [OpenClaw](https://github.com/openclaw/openclaw)，支持连续对话，可选豆包 TTS 或小爱原生 TTS  |
@@ -96,7 +97,7 @@ cd open-xiaoai-bridge
 # Linux 还需要: pkg-config, patchelf
 
 # 启动（按需设置环境变量）
-API_SERVER_ENABLE=1 XIAOZHI_ENABLE=1 OPENCLAW_ENABLE=1 OPENAI_ENABLE=1 QWENPAW_ENABLE=1 ./scripts/start.sh
+API_SERVER_ENABLE=1 XIAOZHI_ENABLE=1 OPENCLAW_ENABLE=1 OPENAI_ENABLE=1 QWENPAW_ENABLE=1 T3_ENABLE=1 ./scripts/start.sh
 
 # 启用 Client 鉴权（需与音箱端 token 一致）
 OPEN_XIAOAI_TOKEN=your-secret-token API_SERVER_ENABLE=1 ./scripts/start.sh
@@ -110,6 +111,7 @@ OPEN_XIAOAI_TOKEN=your-secret-token API_SERVER_ENABLE=1 ./scripts/start.sh
 | `OPENCLAW_ENABLE`    | 启用 OpenClaw | 禁用            |
 | `OPENAI_ENABLE` | 启用 OpenAI 兼容服务 | 禁用        |
 | `QWENPAW_ENABLE` | 启用 QwenPaw | 禁用        |
+| `T3_ENABLE` | 启用 T3 Code 语音指令 | 禁用        |
 | `API_SERVER_ENABLE`  | 启用 HTTP API | 禁用            |
 | `AUDIO_INPUT_ENABLE` | 启用音频输入（关闭后小智/KWS/local\_asr不可用） | 启用            |
 | `API_SERVER_HOST`    | API 监听地址    | `127.0.0.1`   |
@@ -622,6 +624,54 @@ if "让小爪" in text:
 ```
 
 `auth_scheme` 设为空字符串时，请求头会直接发送 `auth_token` 原始值。
+
+## 💻 T3 Code 远程集成
+
+设置 `T3_ENABLE=1` 并填写 `t3_code.mcp_url` 后启用。启动时会检查配置、授权和连接，结果打印在 `[T3 Code]` 日志中。
+
+桥接进程直接访问 T3 Code 的 MCP 端点，支持 HTTPS，以及本机或局域网 IP（`192.168.x.x`、`10.x.x.x`、`172.16-31.x.x`、Tailscale `100.x.x.x`）上的 HTTP。单条指令由小爱原生识别触发，提交后播报确认，完成后播报中文摘要。首次语音指令会创建并记录线程，后续指令和 bridge 重启后都会继续用该线程。
+
+1. 在 T3 Code 的 **Settings → Sharing & access** 复制 MCP URL，并填入 `config.py` 的 `APP_CONFIG["t3_code"]["mcp_url"]`。同一台机器可用本机地址。局域网内可直接填写 `http://<T3 机器的局域网 IP>:<端口>/mcp`，此时 T3 Code 需要监听局域网（例如 `t3 serve --lan`），HTTP 不加密，只建议在可信的家庭网络中使用。若使用 T3 Connect 或 Tailscale Serve，填写桥接机器可访问的 HTTPS URL。授权凭据绑定授权时的地址，更换地址后需要重新授权。
+2. 在桥接机器上执行首次授权。打开命令给出的登录链接，为桥接器授予 **Supervised** 权限。跳转到本机回调后，即使浏览器显示无法连接，也可以把地址栏中的完整 URL 粘贴回授权命令。授权命令会显示远端项目及其 ID。
+
+   ```bash
+   uv run python -m core.t3_code
+   ```
+
+3. 将项目 ID 填入 `t3_code.project_id` 并启动桥。默认使用该项目的主工作区。需要独立工作区时，将 `t3_code.worktree_base` 设为要检出的分支、标签或提交。
+
+   ```python
+   # In APP_CONFIG
+   "t3_code": {
+       "mcp_url": "http://127.0.0.1:3773/mcp",
+       "input_mode": "local_asr",  # 或 "xiaoai_asr"
+       "exit_keywords": ["退出", "停止", "再见"],
+       "project_id": "your-project-id",
+       "thread_id": "",
+       "worktree_base": "",
+       "auth_file": "",
+   },
+   ```
+
+   ```bash
+   uv run main.py
+   ```
+
+4. 对音箱说「小爱同学，召唤 T3」进入连续对话，听到提示音后直接说话。每次播报完会自动恢复监听，说「退出」「停止」或「再见」结束（可通过 `t3_code.exit_keywords` 修改）。连续对话默认用本地 VAD + SherpaASR 识别（`input_mode: "local_asr"`，需要 `core/models` 下的 VAD/KWS/ASR 模型，启用 T3 后会自动启动本地音频输入），也可以设为 `"xiaoai_asr"` 接管小爱原生识别。只想提交一条指令时，可以说「小爱同学，让 T3 检查这个项目的测试」。
+
+需要审批或补充信息时，在 T3 Code 线程里处理。每轮最多等待五分钟，超时后仍可在 T3 Code 中查看远端任务。
+
+### 复用或指定 T3 线程
+
+bridge 按 MCP 地址、项目 ID 和工作区基准保存自动创建的线程。已有任务在运行时，新指令会排队。默认记录文件是 `~/.config/open-xiaoai-bridge/t3-code.json.threads.json`，使用自定义凭据文件时，记录文件在同目录、文件名追加 `.threads.json`。如需让下一条指令重新创建线程，可以清除对应的记录。
+
+如果想改用 T3 Code 里已有的线程，可以手动设置 `t3_code.thread_id`，它优先于自动记录。在目标 T3 Code 主机运行 `t3 thread list --project <项目 ID>`，按标题找到目标线程，第一列就是线程 ID。
+
+固定线程会沿用该线程所在的项目、工作区和权限设置。此模式只需要 MCP 地址和线程 ID。
+
+OAuth 凭据默认保存到 `~/.config/open-xiaoai-bridge/t3-code.json`。可用 `t3_code.auth_file` 指定文件路径。凭据到期或被撤销后，重新运行授权命令。容器部署时，在宿主机完成授权，把凭据文件以只读方式挂载到容器，并将容器内路径填入 `t3_code.auth_file`。凭据所在目录需要可写并持久化，以保存自动创建的线程。
+
+[T3 Code 外部 MCP 授权说明](https://github.com/pingdotgg/t3code/blob/main/docs/user/outside-agents.md)
 
 ## 🦞 OpenClaw 集成
 
