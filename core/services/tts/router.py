@@ -53,8 +53,8 @@ class TTSRouter:
                 from core.ref import get_speaker
 
                 speaker = get_speaker()
-                if speaker:
-                    await speaker.play(text=text, blocking=True)
+                if speaker and not await speaker.play(text=text, blocking=True):
+                    logger.warning(f"[{log_prefix}] Reply playback failed or timed out")
                 return
 
             if provider == "doubao":

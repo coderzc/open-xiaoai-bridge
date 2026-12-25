@@ -3,14 +3,46 @@
 import asyncio
 
 from core.external_conversation import ExternalConversationController
-from core.ref import get_speaker
+from core.services.tts.router import TTSRouter
 from core.t3_code import run_voice_task
+from core.utils.config import ConfigManager
 from core.utils.logger import logger
 
 
+def _tts_settings():
+    """Return (provider, speaker, speed); XiaoAI native TTS unless configured otherwise."""
+    config = ConfigManager.instance().get_app_config("t3_code", {})
+    provider = str(config.get("tts_provider") or "").strip()
+    speaker = str(config.get("tts_speaker") or "").strip() or None
+    if not provider and not speaker:
+        provider = TTSRouter.XIAOAI_TTS_SPEAKER
+    return provider, speaker, float(config.get("tts_speed", 1.0))
+
+
+async def play_reply(text, playback_token=None):
+    """Read a T3 Code reply with the configured TTS provider."""
+    provider, speaker, speed = _tts_settings()
+    await TTSRouter.play(
+        text,
+        configured_provider=provider,
+        tts_speaker=speaker,
+        tts_speed=speed,
+        playback_token=playback_token,
+        log_prefix="T3 Code",
+    )
+
+
 class T3ConversationBackend:
-    _rule_prompt = None
+    _rule_prompt = None  # appended by run_voice_task for every T3 Code entry point
     _session_key = None
+
+    @staticmethod
+    def get_tts_speaker_for_session_key():
+        return _tts_settings()[1]
+
+    @staticmethod
+    async def _play_response_with_tts(text, *, tts_speaker, playback_token):
+        await play_reply(text, playback_token)
 
     @staticmethod
     async def send(text, *, wait_response):
@@ -38,9 +70,3 @@ class T3CodeConversationController(ExternalConversationController):
     LOG_MODULE = "T3 Code Conv"
     WAKEUP_SOURCE = "t3_code"
     MANAGER = T3ConversationBackend
-
-    async def _play_tts(self, text):
-        speaker = get_speaker()
-        # Keep the default 10 minute timeout: long replies take minutes to read
-        if speaker and not await speaker.play(text=text, blocking=True):
-            logger.warning("Reply playback failed or timed out", module=self.LOG_MODULE)
