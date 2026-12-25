@@ -116,6 +116,29 @@ class T3CodeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.calls[2][1]["threadId"], "thread-1")
         self.assertEqual(self.calls[3][1]["runId"], "run-2")
 
+    async def test_runtime_mode_change_launches_separate_thread(self):
+        self.next_wait = [{"runId": "run-1", "status": "completed"}]
+        await run_voice_task("检查测试", AsyncMock())
+
+        self.next_wait = [{"runId": "run-1", "status": "completed"}]
+        with patch.dict(self.settings, {"runtime_mode": "auto"}):
+            await run_voice_task("再检查", AsyncMock())
+        launches = [args for name, args in self.calls if name == "t3_thread_launch"]
+        self.assertEqual([args["runtimeMode"] for args in launches], ["approval-required", "auto"])
+
+        state_path = Path(self.settings["auth_file"] + ".threads.json")
+        keys = [json.loads(key) for key in json.loads(state_path.read_text())]
+        # The default mode keeps the pre-existing key shape.
+        self.assertEqual([len(key) for key in keys], [3, 4])
+
+    async def test_invalid_runtime_mode_is_rejected_before_submitting(self):
+        with patch.dict(self.settings, {"runtime_mode": "yolo"}):
+            with self.assertRaisesRegex(T3CodeError, "runtime_mode"):
+                await run_voice_task("检查测试", AsyncMock())
+            with self.assertRaisesRegex(T3CodeError, "runtime_mode"):
+                await check_connection()
+        self.assertEqual(self.calls, [])
+
     async def test_unrelated_run_is_rejected(self):
         self.next_wait = [{"runId": "run-other", "status": "completed"}]
         with self.assertRaises(ExceptionGroup) as raised:
@@ -260,8 +283,8 @@ class T3VoiceRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(controller.uses_xiaoai_asr())
         self.assertEqual(run.await_args_list, [call("检查测试"), call("解释结果")])
         self.assertEqual(speaker.play.await_args_list, [
-            call(text="测试通过", blocking=True, timeout=30000),
-            call(text="没有失败项", blocking=True, timeout=30000),
+            call(text="测试通过", blocking=True),
+            call(text="没有失败项", blocking=True),
         ])
         speaker.wake_up.assert_not_awaited()
         exit_hook.assert_awaited_once()
@@ -294,8 +317,8 @@ class T3VoiceRoutingTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(manager.start_t3_conversation(), timeout=2)
         self.assertEqual(run.await_args_list, [call("检查测试"), call("解释结果")])
         self.assertEqual(speaker.play.await_args_list, [
-            call(text="测试通过", blocking=True, timeout=30000),
-            call(text="没有失败项", blocking=True, timeout=30000),
+            call(text="测试通过", blocking=True),
+            call(text="没有失败项", blocking=True),
         ])
         exit_hook.assert_awaited_once()
         self.assertFalse(controller.is_active())

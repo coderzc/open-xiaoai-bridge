@@ -629,6 +629,8 @@ if "让小爪" in text:
 
 3. 将项目 ID 填入 `t3_code.project_id` 并启动桥。默认使用该项目的主工作区。需要独立工作区时，将 `t3_code.worktree_base` 设为要检出的分支、标签或提交。
 
+   `t3_code.runtime_mode` 控制桥接器新建线程的权限模式，默认 `approval-required`（Supervised，命令和文件修改都需要在 T3 Code 中批准）。可选 `auto-accept-edits`、`auto`、`full-access`，但不能超过首次授权时选择的权限等级，需要更高权限时请重新授权。修改模式后，下一条语音指令会用新模式新建线程。语音指令不验证说话人身份，放宽权限前请确认音箱所在环境可信，建议配合 `worktree_base` 使用独立工作区。
+
    ```python
    # In APP_CONFIG
    "t3_code": {
@@ -638,6 +640,7 @@ if "让小爪" in text:
        "project_id": "your-project-id",
        "thread_id": "",
        "worktree_base": "",
+       "runtime_mode": "approval-required",
        "auth_file": "",
    },
    ```
