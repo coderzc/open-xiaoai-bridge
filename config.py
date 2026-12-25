@@ -310,6 +310,12 @@ APP_CONFIG = {
         # 新建线程的权限模式，不能超过授权时选择的等级：
         #   "approval-required"（Supervised，默认）/ "auto-accept-edits" / "auto" / "full-access"
         "runtime_mode": "approval-required",
+        # 回复语音："xiaoai"（默认）/ "doubao" / "openai" / "mlx_audio"
+        "tts_provider": "xiaoai",
+        "tts_speaker": "",  # 豆包音色 ID；留空使用 tts.doubao.default_speaker
+        "tts_speed": 1.0,  # 仅部分 provider 生效，小爱原生 TTS 不支持调速
+        # 附加在每条语音指令后的要求；设为 "" 则不附加
+        "rule_prompt": "请提供一段简短的中文语音摘要，说明实际结果以及是否需要用户处理。",
         "auth_file": "",
     },
     # OpenAI-compatible Service Configuration

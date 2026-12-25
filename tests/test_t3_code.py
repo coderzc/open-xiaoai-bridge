@@ -265,7 +265,7 @@ class T3VoiceRoutingTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch("core.t3_code_conversation.T3CodeConversationController", return_value=controller),
-            patch("core.t3_code_conversation.get_speaker", return_value=speaker),
+            patch("core.ref.get_speaker", return_value=speaker),
             patch("core.external_conversation.get_speaker", return_value=speaker),
             patch("core.external_conversation.get_vad", return_value=Mock()),
             patch.dict(sys.modules, {"core.services.audio.asr": asr_module}),
@@ -305,7 +305,7 @@ class T3VoiceRoutingTests(unittest.IsolatedAsyncioTestCase):
         speaker.wake_up.side_effect = wake_up
         with (
             patch("core.t3_code_conversation.T3CodeConversationController", return_value=controller),
-            patch("core.t3_code_conversation.get_speaker", return_value=speaker),
+            patch("core.ref.get_speaker", return_value=speaker),
             patch("core.external_conversation.get_speaker", return_value=speaker),
             patch("core.t3_code_conversation.run_voice_task", new_callable=AsyncMock) as run,
             patch.object(controller, "_stop_recording", new_callable=AsyncMock),

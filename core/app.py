@@ -489,6 +489,8 @@ class MainApp:
             except Exception as exc:
                 logger.warning(f"[T3 Code] Playback failed: {type(exc).__name__}")
 
+        from core.t3_code_conversation import play_reply
+
         try:
             reply = await run_voice_task(prompt, on_accepted)
         except TimeoutError:
@@ -499,7 +501,10 @@ class MainApp:
                 "暂时无法获取 T3 Code 的任务结果，请打开任务线程查看。"
                 if accepted else "暂时无法确认 T3 Code 是否收到任务，请打开 T3 Code 查看。"
             )
-        await play(reply)
+        try:
+            await play_reply(reply)
+        except Exception as exc:
+            logger.warning(f"[T3 Code] Playback failed: {type(exc).__name__}")
 
     async def send_text(self, text):
         """Send text to XiaoZhi."""

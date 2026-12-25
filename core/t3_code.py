@@ -28,6 +28,15 @@ class T3CodeError(Exception):
 _thread_creation_lock = asyncio.Lock()
 
 
+DEFAULT_RULE_PROMPT = "请提供一段简短的中文语音摘要，说明实际结果以及是否需要用户处理。"
+
+
+def rule_prompt():
+    """Instruction appended to every voice command; an empty string disables it."""
+    config = ensure_config_module_loaded().APP_CONFIG.get("t3_code", {})
+    return str(config.get("rule_prompt", DEFAULT_RULE_PROMPT) or "").strip()
+
+
 def setting(key):
     config = ensure_config_module_loaded().APP_CONFIG.get("t3_code", {})
     return config.get(key, "").strip()
@@ -201,10 +210,11 @@ async def run_voice_task(prompt, on_accepted=None, *, timeout=300):
     require_target()
     runtime_mode()
     token = load_token(url)
+    suffix = rule_prompt()
 
     arguments = {
         "clientRequestId": str(uuid4()),
-        "message": prompt + "\n\n请提供一段简短的中文语音摘要，说明实际结果以及是否需要用户处理。",
+        "message": f"{prompt}\n\n{suffix}" if suffix else prompt,
         "outputSchema": {
             "type": "object",
             "properties": {"summary": {"type": "string"}},
