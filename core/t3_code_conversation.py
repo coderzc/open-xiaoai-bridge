@@ -3,8 +3,9 @@
 import asyncio
 
 from core.external_conversation import ExternalConversationController
+from core.ref import get_app, get_speaker
 from core.services.tts.router import TTSRouter
-from core.t3_code import run_voice_task
+from core.t3_code import display_name, run_voice_task
 from core.utils.config import ConfigManager
 from core.utils.logger import logger
 
@@ -45,14 +46,20 @@ class T3ConversationBackend:
         await play_reply(text, playback_token)
 
     @staticmethod
+    async def send_and_play_reply(text, wait_response=False):
+        # The app waits without a time limit and announces the result when the task ends
+        get_app().submit_t3_voice_task(text, get_speaker())
+        return text
+
+    @staticmethod
     async def send(text, *, wait_response):
         try:
             return await run_voice_task(text)
         except TimeoutError:
-            return "等待 T3 Code 超时，请打开 T3 Code 查看任务状态。"
+            return f"等待{display_name()}超时，请打开{display_name()}查看任务状态。"
         except Exception as exc:
             logger.warning(f"Remote request failed: {type(exc).__name__}", module="T3 Code Conv")
-            return "暂时无法获取 T3 Code 的回复，请打开任务线程查看。"
+            return f"暂时无法获取{display_name()}的回复，请打开任务线程查看。"
 
     # local_asr mode: submit without blocking, play the send sound, then wait for the reply
     @classmethod

@@ -1,9 +1,13 @@
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
+from core.openai_conversation import OpenAIConversationController
+from core.openclaw_conversation import OpenClawConversationController
+from core.qwenpaw_conversation import QwenPawConversationController
 from core.services.speaker import SpeakerManager
 from core.t3_code import DEFAULT_RULE_PROMPT, rule_prompt
 from core.t3_code_conversation import T3CodeConversationController, play_reply
+from core.wakeup_session import _t3_commands
 
 
 class T3PlaybackTests(unittest.IsolatedAsyncioTestCase):
@@ -41,11 +45,39 @@ class T3PlaybackTests(unittest.IsolatedAsyncioTestCase):
 
         app = MainApp.__new__(MainApp)
         speaker = Mock(play=AsyncMock())
-        with patch("core.t3_code.run_voice_task", new=AsyncMock(return_value="完成了")), patch(
+        with patch("core.t3_code.run_voice_task", new=AsyncMock(return_value="完成了")) as run, patch(
             "core.t3_code_conversation.play_reply", new=AsyncMock()
         ) as play:
             await app._run_t3_voice_task("检查测试", speaker)
         play.assert_awaited_once_with("完成了")
+        self.assertIsNone(run.await_args.kwargs["timeout"])
+
+    async def test_single_turn_hands_off_and_stops_listening(self):
+        app, speaker = Mock(), Mock()
+        controller = T3CodeConversationController(single_turn=True)
+        with patch("core.t3_code_conversation.get_app", return_value=app), patch(
+            "core.t3_code_conversation.get_speaker", return_value=speaker
+        ), patch.object(controller, "_play_send_sound", new=AsyncMock()):
+            self.assertTrue(await controller._hand_off("检查测试"))
+        app.submit_t3_voice_task.assert_called_once_with("检查测试", speaker)
+        self.assertFalse(await T3CodeConversationController()._hand_off("检查测试"))
+
+    async def test_single_turn_works_for_any_backend(self):
+        for controller_class in (OpenClawConversationController, OpenAIConversationController, QwenPawConversationController):
+            controller = controller_class(single_turn=True)
+            with patch.object(controller.backend, "send_and_play_reply", new=AsyncMock(return_value="run")) as send, patch.object(
+                controller, "_play_send_sound", new=AsyncMock()
+            ):
+                self.assertTrue(await controller._hand_off("检查测试"))
+            send.assert_awaited_once_with("检查测试", wait_response=False)
+
+    async def test_configured_name_replaces_t3_in_native_commands(self):
+        single, conversation = _t3_commands("")
+        self.assertEqual(single.match("让 T3 检查测试")[1], "检查测试")
+        single, conversation = _t3_commands("小白")
+        self.assertEqual(single.match("让小白，检查测试")[1], "检查测试")
+        self.assertTrue(conversation.fullmatch("召唤小白"))
+        self.assertIsNone(single.match("让 T3 检查测试"))
 
 
 class T3RulePromptTests(unittest.TestCase):
