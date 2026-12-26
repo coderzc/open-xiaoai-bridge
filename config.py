@@ -29,6 +29,7 @@ async def before_wakeup(speaker, text, source, app):
         app     : MainApp 实例，可调用 send_to_openclaw / send_to_openai / send_to_qwenpaw 等方法
 
     返回值：
+        "t3_code" — 进入 T3 Code 连续对话；"t3_code_once" — T3 Code 单轮：只听一句，完成后播报
         "openclaw" — 进入 OpenClaw 连续对话流程
         "openai"   — 进入 OpenAI 兼容服务连续对话流程（例如 Hermes Agent API Server）
         "qwenpaw"  — 进入 QwenPaw 连续对话流程
@@ -299,6 +300,8 @@ APP_CONFIG = {
     },
     "t3_code": {
         "mcp_url": "",
+        # 语音里对 T3 Code 的称呼，替换指令中的 "T3" 和播报里的名称；留空使用默认
+        "name": "",
         # 连续对话（召唤 T3）的语音输入方式：
         #   - "local_asr": 本地 VAD + SherpaASR（需要 core/models 下的模型）
         #   - "xiaoai_asr": 接管小爱原生 ASR 结果

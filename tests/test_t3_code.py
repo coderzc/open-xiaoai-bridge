@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, Mock, call, patch
 from aiohttp import web
 
 from config import APP_CONFIG
+from core import t3_code
 from core.t3_code import T3CodeError, check_connection, mcp_url, run_voice_task
 from core.t3_code_conversation import T3CodeConversationController
 from core.wakeup_session import WakeupSessionManager
@@ -54,7 +55,7 @@ class T3CodeTests(unittest.IsolatedAsyncioTestCase):
         elif rpc["method"] == "tools/list":
             result = {"tools": [
                 {"name": name, "inputSchema": {"type": "object"}}
-                for name in ("t3_thread_launch", "t3_thread_send", "t3_thread_wait")
+                for name in ("t3_thread_launch", "t3_thread_send", "t3_thread_wait", "t3_thread_interrupt")
             ]}
         else:
             self.assertEqual(rpc["method"], "tools/call")
@@ -62,6 +63,8 @@ class T3CodeTests(unittest.IsolatedAsyncioTestCase):
             self.calls.append((name, rpc["params"]["arguments"]))
             if name == "t3_thread_launch":
                 data = {"threadId": "thread-1", "runId": "run-1"}
+            elif name == "t3_thread_interrupt":
+                data = {"threadId": rpc["params"]["arguments"]["threadId"], "status": "idle"}
             elif name == "t3_thread_send":
                 data = {"threadId": rpc["params"]["arguments"]["threadId"], "runId": self.send_run_id, "delivery": "queued"}
             else:
@@ -85,13 +88,15 @@ class T3CodeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("等待你确认", await run_voice_task("检查测试", AsyncMock()))
         self.assertEqual(len(self.calls), 2)
 
-    async def test_fixed_thread_queues_new_turn_without_project(self):
+    async def test_fixed_thread_interrupts_then_sends_without_project(self):
         self.next_wait = [
             {"runId": "run-1", "status": "completed", "output": {"summary": "测试通过"}},
         ]
         with patch.dict(self.settings, {"thread_id": "fixed-thread", "project_id": ""}):
             self.assertEqual(await run_voice_task("继续检查", AsyncMock()), "测试通过")
-        (send, arguments), (wait, target) = self.calls
+        (interrupt, interrupted), (send, arguments), (wait, target) = self.calls
+        self.assertEqual(interrupt, "t3_thread_interrupt")
+        self.assertEqual(interrupted, {"threadId": "fixed-thread"})
         self.assertEqual(send, "t3_thread_send")
         self.assertEqual(arguments["threadId"], "fixed-thread")
         self.assertEqual(arguments["mode"], "queue")
@@ -99,6 +104,17 @@ class T3CodeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(wait, "t3_thread_wait")
         self.assertEqual(target["threadId"], "fixed-thread")
         self.assertEqual(target["runId"], "run-1")
+
+    async def test_run_interrupted_by_a_newer_command_stays_silent(self):
+        async def newer_command():
+            t3_code._latest_command += 1
+
+        self.next_wait = [{"runId": "run-1", "status": "interrupted"}]
+        self.assertIsNone(await run_voice_task("检查测试", newer_command))
+
+        # Interrupted from T3 Code itself: still report it
+        self.next_wait = [{"runId": "run-1", "status": "interrupted"}]
+        self.assertIn("未完成", await run_voice_task("检查测试", AsyncMock()))
 
     async def test_automatic_thread_is_persisted_and_reused(self):
         self.next_wait = [{"runId": "run-1", "status": "completed"}]
@@ -111,10 +127,10 @@ class T3CodeTests(unittest.IsolatedAsyncioTestCase):
         self.next_wait = [{"runId": "run-2", "status": "completed", "output": {"summary": "继续检查"}}]
         self.assertEqual(await run_voice_task("接着检查", AsyncMock()), "继续检查")
         self.assertEqual([name for name, _ in self.calls], [
-            "t3_thread_launch", "t3_thread_wait", "t3_thread_send", "t3_thread_wait",
+            "t3_thread_launch", "t3_thread_wait", "t3_thread_interrupt", "t3_thread_send", "t3_thread_wait",
         ])
-        self.assertEqual(self.calls[2][1]["threadId"], "thread-1")
-        self.assertEqual(self.calls[3][1]["runId"], "run-2")
+        self.assertEqual(self.calls[3][1]["threadId"], "thread-1")
+        self.assertEqual(self.calls[4][1]["runId"], "run-2")
 
     async def test_runtime_mode_change_launches_separate_thread(self):
         self.next_wait = [{"runId": "run-1", "status": "completed"}]

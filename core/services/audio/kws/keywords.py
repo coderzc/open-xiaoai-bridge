@@ -40,13 +40,16 @@ def should_generate_keywords():
         "yes",
     )
 
+    t3_enabled = os.environ.get("T3_ENABLE", "").lower() in ("1", "true", "yes")
+
     if (
-        not xiaozhi_enabled
+        not t3_enabled
+        and not xiaozhi_enabled
         and not openclaw_enabled
         and not openai_enabled
         and not qwenpaw_enabled
     ):
-        return False, "XIAOZHI_ENABLE, OPENCLAW_ENABLE/OPENCLAW_ENABLED, OPENAI_ENABLE and QWENPAW_ENABLE are all disabled"
+        return False, "XIAOZHI_ENABLE, OPENCLAW_ENABLE/OPENCLAW_ENABLED, OPENAI_ENABLE, QWENPAW_ENABLE and T3_ENABLE are all disabled"
 
     return True, ""
 

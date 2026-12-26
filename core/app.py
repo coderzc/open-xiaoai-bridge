@@ -29,6 +29,9 @@ from core.qwenpaw import QwenPawManager
 from core.services.api_server import APIServer
 
 
+_t3_announce_lock = asyncio.Lock()
+
+
 class MainApp:
     """Main application controller."""
 
@@ -442,11 +445,11 @@ class MainApp:
         """Schedule remote T3 Code work on the main service loop."""
         self._schedule_t3_task(self._run_t3_voice_task, prompt, speaker)
 
-    def start_t3_conversation(self):
+    def start_t3_conversation(self, single_turn=False):
         """Schedule the T3 Code conversation on the main service loop."""
         from core.wakeup_session import EventManager
 
-        self._schedule_t3_task(EventManager.start_t3_conversation)
+        self._schedule_t3_task(EventManager.start_t3_conversation, single_turn)
 
     def _schedule_t3_task(self, callback, *args):
         def start_task():
@@ -474,14 +477,14 @@ class MainApp:
         logger.info(f"[T3 Code] Connected to {endpoint} (input_mode={mode}, runtime_mode={runtime_mode()})")
 
     async def _run_t3_voice_task(self, prompt, speaker):
-        from core.t3_code import run_voice_task
+        from core.t3_code import display_name, run_voice_task
 
         accepted = False
 
         async def on_accepted():
             nonlocal accepted
             accepted = True
-            await play("已提交到 T3 Code。")
+            await play("收到。")
 
         async def play(text):
             try:
@@ -492,19 +495,28 @@ class MainApp:
         from core.t3_code_conversation import play_reply
 
         try:
-            reply = await run_voice_task(prompt, on_accepted)
+            # Long tasks are expected here: wait until the run ends, however long it takes
+            reply = await run_voice_task(prompt, on_accepted, timeout=None)
         except TimeoutError:
-            reply = "等待 T3 Code 超时，请打开 T3 Code 查看任务状态。"
+            reply = f"等待{display_name()}超时，请打开{display_name()}查看任务状态。"
         except Exception as exc:
             logger.error(f"[T3 Code] Remote request failed: {type(exc).__name__}")
             reply = (
-                "暂时无法获取 T3 Code 的任务结果，请打开任务线程查看。"
-                if accepted else "暂时无法确认 T3 Code 是否收到任务，请打开 T3 Code 查看。"
+                f"暂时无法获取{display_name()}的任务结果，请打开任务线程查看。"
+                if accepted else f"暂时无法确认{display_name()}是否收到任务，请打开{display_name()}查看。"
             )
-        try:
-            await play_reply(reply)
-        except Exception as exc:
-            logger.warning(f"[T3 Code] Playback failed: {type(exc).__name__}")
+        if reply is None:
+            return
+        from core.wakeup_session import EventManager
+
+        # One result at a time, and never while the microphone is listening
+        async with _t3_announce_lock:
+            while EventManager.is_t3_conversation_active():
+                await asyncio.sleep(1)
+            try:
+                await play_reply(reply)
+            except Exception as exc:
+                logger.warning(f"[T3 Code] Playback failed: {type(exc).__name__}")
 
     async def send_text(self, text):
         """Send text to XiaoZhi."""

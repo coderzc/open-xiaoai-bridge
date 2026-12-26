@@ -618,7 +618,7 @@ if "让小爪" in text:
 
 设置 `T3_ENABLE=1` 并填写 `t3_code.mcp_url` 后启用。启动时会检查配置、授权和连接，结果打印在 `[T3 Code]` 日志中。
 
-桥接进程直接访问 T3 Code 的 MCP 端点，支持 HTTPS，以及本机或局域网 IP（`192.168.x.x`、`10.x.x.x`、`172.16-31.x.x`、Tailscale `100.x.x.x`）上的 HTTP。单条指令由小爱原生识别触发，提交后播报确认，完成后播报中文摘要。首次语音指令会创建并记录线程，后续指令和 bridge 重启后都会继续用该线程。
+桥接进程直接访问 T3 Code 的 MCP 端点，支持 HTTPS，以及本机或局域网 IP（`192.168.x.x`、`10.x.x.x`、`172.16-31.x.x`、Tailscale `100.x.x.x`）上的 HTTP。单条指令由小爱原生识别触发，提交后播报确认，完成后播报中文摘要。首次语音指令会创建并记录线程，后续指令和 bridge 重启后都会继续用该线程。线程里有任务在运行时，新的语音指令会打断它并立即执行。
 
 1. 在 T3 Code 的 **Settings → Sharing & access** 复制 MCP URL，并填入 `config.py` 的 `APP_CONFIG["t3_code"]["mcp_url"]`。同一台机器可用本机地址。局域网内可直接填写 `http://<T3 机器的局域网 IP>:<端口>/mcp`，此时 T3 Code 需要监听局域网（例如 `t3 serve --lan`），HTTP 不加密，只建议在可信的家庭网络中使用。若使用 T3 Connect 或 Tailscale Serve，填写桥接机器可访问的 HTTPS URL。授权凭据绑定授权时的地址，更换地址后需要重新授权。
 2. 在桥接机器上执行首次授权。打开命令给出的登录链接，为桥接器授予 **Supervised** 权限。跳转到本机回调后，即使浏览器显示无法连接，也可以把地址栏中的完整 URL 粘贴回授权命令。授权命令会显示远端项目及其 ID。
@@ -652,7 +652,7 @@ if "让小爪" in text:
    uv run main.py
    ```
 
-4. 对音箱说「小爱同学，召唤 T3」进入连续对话，听到提示音后直接说话。每次播报完会自动恢复监听，说「退出」「停止」或「再见」结束（可通过 `t3_code.exit_keywords` 修改）。连续对话默认用本地 VAD + SherpaASR 识别（`input_mode: "local_asr"`，需要 `core/models` 下的 VAD/KWS/ASR 模型，启用 T3 后会自动启动本地音频输入），也可以设为 `"xiaoai_asr"` 接管小爱原生识别。只想提交一条指令时，可以说「小爱同学，让 T3 检查这个项目的测试」。
+4. 对音箱说「小爱同学，召唤 T3」进入连续对话，听到提示音后直接说话。每次播报完会自动恢复监听，说「退出」「停止」或「再见」结束（可通过 `t3_code.exit_keywords` 修改）。连续对话默认用本地 VAD + SherpaASR 识别（`input_mode: "local_asr"`，需要 `core/models` 下的 VAD/KWS/ASR 模型，启用 T3 后会自动启动本地音频输入），也可以设为 `"xiaoai_asr"` 接管小爱原生识别。只想提交一条指令时，可以说「小爱同学，让 T3 检查这个项目的测试」。`t3_code.name` 可以给 T3 Code 换个称呼（如「小白」），指令变成「让小白 …」和「召唤小白」，播报里的名称也随之改变。自定义唤醒词可在 `before_wakeup` 中返回 `t3_code`（连续对话）或 `t3_code_once`（只听一句，立即关麦，任务完成后播报结果，不限时长）。
 
 回复默认用小爱原生语音朗读。`t3_code.tts_provider` 可改为 `doubao`、`openai` 或 `mlx_audio`，`tts_speaker` 和 `tts_speed` 的用法与其他后端一致（见下文 TTS 配置）。`t3_code.rule_prompt` 是附加在每条语音指令后的要求，留空字符串则不附加；朗读内容最多取摘要的前 300 字。
 
@@ -660,7 +660,7 @@ if "让小爪" in text:
 
 ### 复用或指定 T3 线程
 
-bridge 按 MCP 地址、项目 ID 和工作区基准保存自动创建的线程。已有任务在运行时，新指令会排队。默认记录文件是 `~/.config/open-xiaoai-bridge/t3-code.json.threads.json`，使用自定义凭据文件时，记录文件在同目录、文件名追加 `.threads.json`。如需让下一条指令重新创建线程，可以清除对应的记录。
+bridge 按 MCP 地址、项目 ID 和工作区基准保存自动创建的线程。已有任务在运行时，新的语音指令会打断当前任务。默认记录文件是 `~/.config/open-xiaoai-bridge/t3-code.json.threads.json`，使用自定义凭据文件时，记录文件在同目录、文件名追加 `.threads.json`。如需让下一条指令重新创建线程，可以清除对应的记录。
 
 如果想改用 T3 Code 里已有的线程，可以手动设置 `t3_code.thread_id`，它优先于自动记录。在目标 T3 Code 主机运行 `t3 thread list --project <项目 ID>`，按标题找到目标线程，第一列就是线程 ID。
 

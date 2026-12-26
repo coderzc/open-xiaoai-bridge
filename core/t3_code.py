@@ -26,6 +26,8 @@ class T3CodeError(Exception):
 
 
 _thread_creation_lock = asyncio.Lock()
+# Counts voice commands, so a waiter can tell that a newer one interrupted its run
+_latest_command = 0
 
 
 DEFAULT_RULE_PROMPT = "请提供一段简短的中文语音摘要，说明实际结果以及是否需要用户处理。"
@@ -35,6 +37,11 @@ def rule_prompt():
     """Instruction appended to every voice command; an empty string disables it."""
     config = ensure_config_module_loaded().APP_CONFIG.get("t3_code", {})
     return str(config.get("rule_prompt", DEFAULT_RULE_PROMPT) or "").strip()
+
+
+def display_name():
+    """Name used for T3 Code in spoken messages."""
+    return setting("name") or "T3 Code"
 
 
 def setting(key):
@@ -157,6 +164,9 @@ async def submit_voice_turn(session, arguments, *, url, fixed_thread_id, project
                 write_json(state_file, threads)
                 return thread_id, run_id
 
+    # A new voice command replaces the running task. T3 Code queues mode="restart" whenever
+    # an output schema is requested, so interrupt first (no effect on an idle thread).
+    await call_tool(session, "t3_thread_interrupt", {"threadId": thread_id})
     submitted = await call_tool(session, "t3_thread_send", dict(arguments, threadId=thread_id, mode="queue"))
     if submitted.get("threadId") != thread_id:
         raise T3CodeError("T3 Code returned a different thread")
@@ -166,7 +176,7 @@ async def submit_voice_turn(session, arguments, *, url, fixed_thread_id, project
     return thread_id, run_id
 
 
-_REQUIRED_TOOLS = {"t3_thread_launch", "t3_thread_send", "t3_thread_wait"}
+_REQUIRED_TOOLS = {"t3_thread_launch", "t3_thread_send", "t3_thread_wait", "t3_thread_interrupt"}
 
 
 def load_token(url):
@@ -204,6 +214,8 @@ async def check_connection(*, timeout=15):
 
 
 async def run_voice_task(prompt, on_accepted=None, *, timeout=300):
+    """Run one voice command; returns None when a newer command interrupted it."""
+    global _latest_command
     url = mcp_url()
     fixed_thread_id = setting("thread_id")
     project_id = setting("project_id")
@@ -224,6 +236,8 @@ async def run_voice_task(prompt, on_accepted=None, *, timeout=300):
     }
     async with asyncio.timeout(timeout):
         async with connect(url, token=token) as session:
+            _latest_command += 1
+            command = _latest_command
             thread_id, run_id = await submit_voice_turn(
                 session, arguments, url=url, fixed_thread_id=fixed_thread_id, project_id=project_id,
             )
@@ -240,15 +254,17 @@ async def run_voice_task(prompt, on_accepted=None, *, timeout=300):
                     raise T3CodeError("T3 Code returned a different run")
                 status = result.get("status")
                 if status == "waiting" or result.get("pendingQuestionRequestIds"):
-                    return "T3 Code 正在等待你确认或补充信息，请打开任务线程。"
+                    return f"{display_name()}正在等待你确认或补充信息，请打开任务线程。"
                 if status == "completed":
                     output = result.get("output")
                     summary = output.get("summary") if isinstance(output, dict) else None
                     if isinstance(summary, str) and summary.strip():
                         return summary.strip()[:300]
-                    return "T3 Code 任务已完成，请打开任务线程查看结果。"
+                    return f"{display_name()}任务已完成，请打开任务线程查看结果。"
+                if status == "interrupted" and command != _latest_command:
+                    return None
                 if not result.get("timedOut"):
-                    return "T3 Code 任务未完成，请打开任务线程查看状态。"
+                    return f"{display_name()}任务未完成，请打开任务线程查看状态。"
                 await asyncio.sleep(1)
 
 

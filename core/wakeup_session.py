@@ -12,8 +12,13 @@ from core.utils.config import ConfigManager
 from core.utils.logger import logger
 
 
-_T3_VOICE_COMMAND = re.compile(r"^让\s*(?:T\s*3(?:\s*Code)?|提三)\s*[，,:：]?\s*(.*)$", re.I)
-_T3_CONVERSATION_COMMAND = re.compile(r"^召唤\s*(?:T\s*3(?:\s*Code)?|提三)[。！？!?]?$", re.I)
+def _t3_commands(name):
+    """Patterns for the XiaoAI native commands; a configured name replaces "T3"."""
+    alias = re.escape(name) if name else r"(?:T\s*3(?:\s*Code)?|提三)"
+    return (
+        re.compile(rf"^让\s*{alias}\s*[，,:：]?\s*(.*)$", re.I),
+        re.compile(rf"^召唤\s*{alias}[。！？!?]?$", re.I),
+    )
 
 
 class WakeupSessionManager:
@@ -179,8 +184,10 @@ class WakeupSessionManager:
             should_start_t3 = False
             if source == "xiaoai" and app.is_t3_enabled():
                 native_text = text.strip()
-                command = _T3_VOICE_COMMAND.match(native_text)
-                if command or _T3_CONVERSATION_COMMAND.fullmatch(native_text):
+                name = str(self.config.get_app_config("t3_code.name", "") or "").strip()
+                single, conversation = _t3_commands(name)
+                command = single.match(native_text)
+                if command or conversation.fullmatch(native_text):
                     await speaker.abort_xiaoai()
                     prompt = command[1].strip() if command else ""
                     if prompt:
@@ -203,6 +210,8 @@ class WakeupSessionManager:
             await self._start_qwenpaw_conversation()
         elif should_wakeup == "t3_code":
             app.start_t3_conversation()
+        elif should_wakeup == "t3_code_once":
+            app.start_t3_conversation(single_turn=True)
         elif should_wakeup == "xiaozhi":
             self.on_wakeup()
 
@@ -316,7 +325,7 @@ class WakeupSessionManager:
 
         logger.debug("[Wakeup] All sessions reset")
 
-    async def start_t3_conversation(self):
+    async def start_t3_conversation(self, single_turn=False):
         """Run a T3 voice session on the application loop."""
         from core.t3_code_conversation import T3CodeConversationController
 
@@ -330,7 +339,7 @@ class WakeupSessionManager:
         kws = get_kws()
         if kws:
             kws.pause()
-        self._t3_controller = T3CodeConversationController()
+        self._t3_controller = T3CodeConversationController(single_turn=single_turn)
         self._t3_conversation_task = asyncio.current_task()
         try:
             await self._t3_controller.start()
@@ -339,6 +348,9 @@ class WakeupSessionManager:
             self._t3_conversation_task = None
             if kws:
                 kws.resume()
+
+    def is_t3_conversation_active(self):
+        return self._t3_conversation_task is not None
 
     def _stop_t3_conversation(self):
         task = self._t3_conversation_task
