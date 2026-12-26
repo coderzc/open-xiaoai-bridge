@@ -267,7 +267,7 @@ class T3VoiceRoutingTests(unittest.IsolatedAsyncioTestCase):
             await manager.wakeup("召唤 T3 Code", "xiaoai")
         speaker.abort_xiaoai.assert_awaited_once()
         reset_sessions.assert_awaited_once()
-        app.start_t3_conversation.assert_called_once_with()
+        app.start_t3_conversation.assert_called_once_with(single_turn=False)
         app.submit_t3_voice_task.assert_not_called()
 
     async def test_continuous_turns_use_local_asr_by_default(self):

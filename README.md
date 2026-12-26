@@ -652,7 +652,7 @@ if "让小爪" in text:
    uv run main.py
    ```
 
-4. 对音箱说「小爱同学，召唤 T3」进入连续对话，听到提示音后直接说话。每次播报完会自动恢复监听，说「退出」「停止」或「再见」结束（可通过 `t3_code.exit_keywords` 修改）。连续对话默认用本地 VAD + SherpaASR 识别（`input_mode: "local_asr"`，需要 `core/models` 下的 VAD/KWS/ASR 模型，启用 T3 后会自动启动本地音频输入），也可以设为 `"xiaoai_asr"` 接管小爱原生识别。只想提交一条指令时，可以说「小爱同学，让 T3 检查这个项目的测试」。`t3_code.name` 可以给 T3 Code 换个称呼（如「小白」），指令变成「让小白 …」和「召唤小白」，播报里的名称也随之改变。自定义唤醒词可在 `before_wakeup` 中返回 `t3_code`（连续对话）或 `t3_code_once`（只听一句，立即关麦，任务完成后播报结果，不限时长）。
+4. 对音箱说「小爱同学，召唤 T3」进入连续对话，听到提示音后直接说话。每次播报完会自动恢复监听，说「退出」「停止」或「再见」结束（可通过 `t3_code.exit_keywords` 修改）。连续对话默认用本地 VAD + SherpaASR 识别（`input_mode: "local_asr"`，需要 `core/models` 下的 VAD/KWS/ASR 模型，启用 T3 后会自动启动本地音频输入），也可以设为 `"xiaoai_asr"` 接管小爱原生识别。只想提交一条指令时，可以说「小爱同学，让 T3 检查这个项目的测试」。`t3_code.name` 可以给 T3 Code 换个称呼（如「小白」），指令变成「让小白 …」和「召唤小白」，播报里的名称也随之改变。自定义唤醒词可在 `before_wakeup` 中返回 `t3_code`（连续对话）或 `t3_code_once`（只听一句，立即关麦，任务完成后播报结果，不限时长）。`_once` 后缀对 `openclaw`、`openai`、`qwenpaw` 同样适用，它们的等待时长仍受各自的 `response_timeout` 限制。
 
 回复默认用小爱原生语音朗读。`t3_code.tts_provider` 可改为 `doubao`、`openai` 或 `mlx_audio`，`tts_speaker` 和 `tts_speed` 的用法与其他后端一致（见下文 TTS 配置）。`t3_code.rule_prompt` 是附加在每条语音指令后的要求，留空字符串则不附加；朗读内容最多取摘要的前 300 字。
 

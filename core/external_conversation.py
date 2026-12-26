@@ -72,7 +72,8 @@ class ExternalConversationController:
     WAKEUP_SOURCE = "openclaw"
     MANAGER = None
 
-    def __init__(self):
+    def __init__(self, single_turn: bool = False):
+        self.single_turn = single_turn
         self.config = ConfigManager.instance()
         if self.MANAGER is None:
             raise RuntimeError("MANAGER must be set by subclass")
@@ -203,8 +204,16 @@ class ExternalConversationController:
                 break
 
     async def _hand_off(self, text: str) -> bool:
-        """Take over a recognized utterance; True ends the conversation without waiting."""
-        return False
+        """In single turn mode, submit and end; the backend plays the reply when it arrives."""
+        if not self.single_turn:
+            return False
+        if await self.backend.send_and_play_reply(text, wait_response=False) is None:
+            speaker = get_speaker()
+            if speaker:
+                await speaker.play(text="抱歉，没有发送成功")
+        else:
+            await self._play_send_sound()
+        return True
 
     async def _run_one_turn_with_local_asr(self) -> str:
         """Execute a single conversation turn.

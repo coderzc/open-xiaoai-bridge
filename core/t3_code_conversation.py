@@ -46,6 +46,12 @@ class T3ConversationBackend:
         await play_reply(text, playback_token)
 
     @staticmethod
+    async def send_and_play_reply(text, wait_response=False):
+        # The app waits without a time limit and announces the result when the task ends
+        get_app().submit_t3_voice_task(text, get_speaker())
+        return text
+
+    @staticmethod
     async def send(text, *, wait_response):
         try:
             return await run_voice_task(text)
@@ -71,15 +77,3 @@ class T3CodeConversationController(ExternalConversationController):
     LOG_MODULE = "T3 Code Conv"
     WAKEUP_SOURCE = "t3_code"
     MANAGER = T3ConversationBackend
-
-    def __init__(self, single_turn=False):
-        super().__init__()
-        self.single_turn = single_turn
-
-    async def _hand_off(self, text):
-        if not self.single_turn:
-            return False
-        # The app keeps waiting in the background and reads the result when the task ends
-        get_app().submit_t3_voice_task(text, get_speaker())
-        await self._play_send_sound()
-        return True

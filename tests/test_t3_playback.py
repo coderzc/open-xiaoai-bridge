@@ -1,6 +1,9 @@
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
+from core.openai_conversation import OpenAIConversationController
+from core.openclaw_conversation import OpenClawConversationController
+from core.qwenpaw_conversation import QwenPawConversationController
 from core.services.speaker import SpeakerManager
 from core.t3_code import DEFAULT_RULE_PROMPT, rule_prompt
 from core.t3_code_conversation import T3CodeConversationController, play_reply
@@ -58,6 +61,15 @@ class T3PlaybackTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(await controller._hand_off("检查测试"))
         app.submit_t3_voice_task.assert_called_once_with("检查测试", speaker)
         self.assertFalse(await T3CodeConversationController()._hand_off("检查测试"))
+
+    async def test_single_turn_works_for_any_backend(self):
+        for controller_class in (OpenClawConversationController, OpenAIConversationController, QwenPawConversationController):
+            controller = controller_class(single_turn=True)
+            with patch.object(controller.backend, "send_and_play_reply", new=AsyncMock(return_value="run")) as send, patch.object(
+                controller, "_play_send_sound", new=AsyncMock()
+            ):
+                self.assertTrue(await controller._hand_off("检查测试"))
+            send.assert_awaited_once_with("检查测试", wait_response=False)
 
     async def test_configured_name_replaces_t3_in_native_commands(self):
         single, conversation = _t3_commands("")

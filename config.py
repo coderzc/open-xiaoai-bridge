@@ -29,7 +29,8 @@ async def before_wakeup(speaker, text, source, app):
         app     : MainApp 实例，可调用 send_to_openclaw / send_to_openai / send_to_qwenpaw 等方法
 
     返回值：
-        "t3_code" — 进入 T3 Code 连续对话；"t3_code_once" — T3 Code 单轮：只听一句，完成后播报
+        "t3_code"  — 进入 T3 Code 连续对话流程
+        任一连续对话返回值加 "_once"（如 "openclaw_once"）则只听一句，回复到达后自动播报
         "openclaw" — 进入 OpenClaw 连续对话流程
         "openai"   — 进入 OpenAI 兼容服务连续对话流程（例如 Hermes Agent API Server）
         "qwenpaw"  — 进入 QwenPaw 连续对话流程

@@ -202,20 +202,21 @@ class WakeupSessionManager:
         if should_wakeup is not None:
             await self.reset_all_sessions()
 
-        if should_wakeup == "openclaw":
-            await self._start_openclaw_conversation()
-        elif should_wakeup == "openai":
-            await self._start_openai_conversation()
-        elif should_wakeup == "qwenpaw":
-            await self._start_qwenpaw_conversation()
-        elif should_wakeup == "t3_code":
-            app.start_t3_conversation()
-        elif should_wakeup == "t3_code_once":
-            app.start_t3_conversation(single_turn=True)
+        # "<backend>_once" runs a single turn: hear one command, then stop listening
+        backend = str(should_wakeup or "").removesuffix("_once")
+        single_turn = backend != str(should_wakeup or "")
+        if backend == "openclaw":
+            await self._start_openclaw_conversation(single_turn)
+        elif backend == "openai":
+            await self._start_openai_conversation(single_turn)
+        elif backend == "qwenpaw":
+            await self._start_qwenpaw_conversation(single_turn)
+        elif backend == "t3_code":
+            app.start_t3_conversation(single_turn=single_turn)
         elif should_wakeup == "xiaozhi":
             self.on_wakeup()
 
-    async def _start_openclaw_conversation(self):
+    async def _start_openclaw_conversation(self, single_turn=False):
         """Start an OpenClaw continuous conversation session.
 
         This runs independently of the XiaoZhi session state machine.
@@ -227,7 +228,7 @@ class WakeupSessionManager:
         if kws:
             kws.pause()
         try:
-            self._openclaw_controller = OpenClawConversationController()
+            self._openclaw_controller = OpenClawConversationController(single_turn=single_turn)
             self._openclaw_task = asyncio.create_task(self._openclaw_controller.start())
             await self._openclaw_task
         except asyncio.CancelledError:
@@ -243,7 +244,7 @@ class WakeupSessionManager:
             if kws:
                 kws.resume()
 
-    async def _start_openai_conversation(self):
+    async def _start_openai_conversation(self, single_turn=False):
         """Start an OpenAI-compatible continuous conversation session."""
         from core.openai_conversation import OpenAIConversationController
 
@@ -251,7 +252,7 @@ class WakeupSessionManager:
         if kws:
             kws.pause()
         try:
-            self._openai_controller = OpenAIConversationController()
+            self._openai_controller = OpenAIConversationController(single_turn=single_turn)
             self._openai_task = asyncio.create_task(self._openai_controller.start())
             await self._openai_task
         except asyncio.CancelledError:
@@ -267,7 +268,7 @@ class WakeupSessionManager:
             if kws:
                 kws.resume()
 
-    async def _start_qwenpaw_conversation(self):
+    async def _start_qwenpaw_conversation(self, single_turn=False):
         """Start a QwenPaw continuous conversation session."""
         from core.qwenpaw_conversation import QwenPawConversationController
 
@@ -275,7 +276,7 @@ class WakeupSessionManager:
         if kws:
             kws.pause()
         try:
-            self._qwenpaw_controller = QwenPawConversationController()
+            self._qwenpaw_controller = QwenPawConversationController(single_turn=single_turn)
             self._qwenpaw_task = asyncio.create_task(self._qwenpaw_controller.start())
             await self._qwenpaw_task
         except asyncio.CancelledError:
