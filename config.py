@@ -30,12 +30,12 @@ async def before_wakeup(speaker, text, source, app):
 
     返回值：
         "t3_code"  — 进入 T3 Code 连续对话流程
-        任一连续对话返回值加 "_once"（如 "openclaw_once"）则只听一句，回复到达后自动播报
         "openclaw" — 进入 OpenClaw 连续对话流程
         "openai"   — 进入 OpenAI 兼容服务连续对话流程（例如 Hermes Agent API Server）
         "qwenpaw"  — 进入 QwenPaw 连续对话流程
         "xiaozhi"  — 进入小智 AI 流程
         None       — 不做额外处理（可在此自行调用 app.send_to_openclaw 等）
+        连续对话可再返回第二个值 "once"（如 return "openclaw", "once"）：只听一句，回复到达后自动播报
 
     ---
     动态切换 session_key：

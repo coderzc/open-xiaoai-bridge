@@ -247,6 +247,21 @@ class T3VoiceRoutingTests(unittest.IsolatedAsyncioTestCase):
         speaker.abort_xiaoai.assert_awaited_once()
         app.submit_t3_voice_task.assert_called_once_with("检查测试", speaker)
 
+    async def test_second_return_value_selects_single_turn(self):
+        manager = WakeupSessionManager()
+        app = Mock()
+        app.is_t3_enabled.return_value = True
+        for result, single_turn in [("t3_code", False), (("t3_code", "once"), True)]:
+            app.reset_mock()
+            settings = {"wakeup.before_wakeup": AsyncMock(return_value=result)}
+            with patch.object(manager.config, "get_app_config", side_effect=lambda key, default=None: settings.get(key, default)), patch.object(
+                manager, "reset_all_sessions", new_callable=AsyncMock
+            ), patch("core.wakeup_session.get_app", return_value=app), patch(
+                "core.wakeup_session.get_speaker", return_value=AsyncMock()
+            ):
+                await manager.wakeup("小白", "kws")
+            app.start_t3_conversation.assert_called_once_with(single_turn=single_turn)
+
     async def test_continuous_wake_starts_t3_session(self):
         speaker = AsyncMock()
         app = Mock()

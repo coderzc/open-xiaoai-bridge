@@ -199,19 +199,21 @@ class WakeupSessionManager:
             if kws:
                 kws.resume()
         logger.info(f"[Wakeup] before_wakeup returned: {should_wakeup}")
+        # Optional second value: "once" hears one command, then stops listening
+        mode = None
+        if isinstance(should_wakeup, tuple):
+            should_wakeup, mode = should_wakeup
+        single_turn = mode == "once"
         if should_wakeup is not None:
             await self.reset_all_sessions()
 
-        # "<backend>_once" runs a single turn: hear one command, then stop listening
-        backend = str(should_wakeup or "").removesuffix("_once")
-        single_turn = backend != str(should_wakeup or "")
-        if backend == "openclaw":
+        if should_wakeup == "openclaw":
             await self._start_openclaw_conversation(single_turn)
-        elif backend == "openai":
+        elif should_wakeup == "openai":
             await self._start_openai_conversation(single_turn)
-        elif backend == "qwenpaw":
+        elif should_wakeup == "qwenpaw":
             await self._start_qwenpaw_conversation(single_turn)
-        elif backend == "t3_code":
+        elif should_wakeup == "t3_code":
             app.start_t3_conversation(single_turn=single_turn)
         elif should_wakeup == "xiaozhi":
             self.on_wakeup()
