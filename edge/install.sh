@@ -35,17 +35,35 @@ running() {
     done
     true
 }
+# The program without its audio process, which shares the same binary.
+main_process() {
+    for pid in $(running); do
+        grep -q -- --aec-worker "/proc/$pid/cmdline" 2>/dev/null || echo "$pid"
+    done
+}
 stop() {
-    pids=$(running)
-    [ -n "$pids" ] || return 0
-    kill $pids 2>/dev/null || true
+    [ -n "$(running)" ] || return 0
+    # Only the program. Ending its audio process at the same time makes it start
+    # another one, and the guard takes care of that process anyway.
+    pids=$(main_process)
+    [ -z "$pids" ] || kill $pids 2>/dev/null || true
     # The barge-in guard gives the microphone back after the program exits.
     i=0
-    while [ -n "$(running)" ] || [ -d /tmp/xiaoai-aec ]; do
+    while [ -n "$(main_process)" ] || [ -d /tmp/xiaoai-aec ]; do
         i=$((i + 1))
-        [ $i -le 25 ] || fail "旧进程没有退出，请重启音箱后再试"
+        [ $i -le 25 ] || break
         sleep 1
     done
+    # Anything left over, such as an audio process without a parent.
+    for signal in TERM KILL; do
+        pids=$(running)
+        [ -n "$pids" ] || return 0
+        kill -$signal $pids 2>/dev/null || true
+        sleep 2
+    done
+    [ -z "$(running)" ] && return 0
+    start
+    fail "旧进程没有退出，请重启音箱后再试"
 }
 start() { sh "$BOOT" </dev/null >/dev/null 2>&1 & }
 ours() { [ -f "$BOOT" ] && grep -q "cd $DIR" "$BOOT"; }
@@ -174,7 +192,9 @@ cat >"$BOOT.tmp" <<'EOF'
 umask 077
 cd /data/xiaoai-bridge-edge || exit
 for pid in $(pidof xiaoai-bridge-edge); do
-    [ "$(readlink "/proc/$pid/exe")" = "$PWD/xiaoai-bridge-edge" ] && exit 0
+    [ "$(readlink "/proc/$pid/exe")" = "$PWD/xiaoai-bridge-edge" ] || continue
+    # A left over audio process is not the program.
+    grep -q -- --aec-worker "/proc/$pid/cmdline" || exit 0
 done
 ulimit -c 0
 exec ./xiaoai-bridge-edge </dev/null >/dev/null 2>&1

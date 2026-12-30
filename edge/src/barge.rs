@@ -111,6 +111,30 @@ impl Drop for Armed {
     }
 }
 
+/// End audio processes left behind by an earlier run. They keep the capture
+/// device busy. Call only before this run starts its own.
+pub fn remove_orphans() {
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
+            continue;
+        };
+        let Ok(line) = std::fs::read(entry.path().join("cmdline")) else {
+            continue;
+        };
+        let line = String::from_utf8_lossy(&line);
+        if pid != std::process::id()
+            && line.contains("xiaoai-bridge-edge\0")
+            && line.contains("--aec-worker\0")
+        {
+            let _ = std::process::Command::new("kill")
+                .arg(pid.to_string())
+                .status();
+        }
+    }
+}
 /// Entry point of the audio process: `--aec-worker FIFO FILTER`.
 pub fn worker(fifo: &str, filter: &str) -> std::io::Result<()> {
     let saved = std::fs::read(filter).ok();

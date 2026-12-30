@@ -333,6 +333,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Recover from a run that stopped with the switch on.
     asr::disarm();
     mute::reset();
+    barge::remove_orphans();
     tokio::spawn(voice::listen(state.clone()));
     tokio::spawn(barge::supervise(state.clone()));
     tokio::spawn(voice::announce(state.clone()));
