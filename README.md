@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="docs/images/logo.svg" width="48" height="48" alt="" align="center" />
+  <img src="docs/images/logo.svg" width="40" height="40" alt="" align="top" />
   Open-XiaoAI Bridge
 </h1>
 
