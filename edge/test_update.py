@@ -51,6 +51,7 @@ pidof() { :; }
 stop() { :; }
 sync() { :; }
 previous=old
+tmp=$PWD
 """
 
     def run(command):
@@ -58,6 +59,20 @@ previous=old
 
     directory = root / "xiaoai-bridge-edge"
     directory.mkdir()
+    binary = directory / "xiaoai-bridge-edge"
+    start = directory / "start.sh"
+    template = Path(__file__).with_name("start.sh").read_text()
+    assert subprocess.check_output([BINARY, "--version", "--start-script"], text=True) == template
+    (root / "template").write_text(template.replace("/data/", f"{root}/"))
+    stub = f"""#!/bin/sh
+if [ "$1" = --version ]; then
+    cat {root}/template
+else
+    touch started
+fi
+"""
+    binary.write_text(stub)
+    binary.chmod(0o700)
     boot = root / "init.sh"
     backup = directory / "init.client"
     client = "#!/bin/sh\nexit 0\n"
@@ -65,33 +80,49 @@ previous=old
     run("previous=; install_boot")
     assert backup.read_text() == client
     current = boot.read_text()
-    assert "--aec-worker" in current and boot.stat().st_mode & 0o777 == 0o700
+    assert str(start) in current and "--aec-worker" not in current
+    assert "--aec-worker" in start.read_text() and boot.stat().st_mode & 0o777 == 0o700
     before = boot.stat()
     run("install_boot")
     assert boot.stat().st_ino == before.st_ino and boot.stat().st_mtime_ns == before.st_mtime_ns
+    run('inline_boot_script >"$BOOT"; install_boot')
+    assert boot.read_text() == current
     run('legacy_boot_script >"$BOOT"; install_boot')
     assert boot.read_text() == current
     boot.unlink()
     run("install_boot")
     assert boot.read_text() == current
 
-    binary = directory / "xiaoai-bridge-edge"
-    binary.write_text("#!/bin/sh\ntouch started\n")
-    binary.chmod(0o700)
-    custom = f"touch {root}/unexpected\n" + current
+    custom = current + f"touch {root}/unexpected\n"
     boot.write_text(custom)
+    (root / "template").write_text(start.read_text() + "# updated\n")
     run("install_boot; start_bridge; wait")
     assert boot.read_text() == custom and backup.read_text() == client
     assert (directory / "started").exists() and not (root / "unexpected").exists()
-    run("uninstall; previous=; install_boot")
+    assert start.read_text().endswith("# updated\n")
+    (directory / "started").unlink()
+    run('sh "$BOOT"')
+    for _ in range(100):
+        if (directory / "started").exists():
+            break
+        time.sleep(0.01)
+    assert (directory / "started").exists() and (root / "unexpected").exists()
+    run("uninstall")
+    assert not start.exists()
+    binary.write_text(stub)
+    binary.chmod(0o700)
+    run("previous=; install_boot")
     assert boot.read_text() == custom
     boot.unlink()
     boot.symlink_to(backup)
     run("install_boot; uninstall")
     assert boot.is_symlink() and backup.read_text() == client
     boot.unlink()
+    binary.write_text("#!/bin/sh\necho old-version\n")
+    binary.chmod(0o700)
     boot.write_text(client)
     run("install_boot")
+    assert "--aec-worker" in start.read_text()
     assert boot.read_text() == client
     boot.write_text(current)
     run("uninstall; wait")

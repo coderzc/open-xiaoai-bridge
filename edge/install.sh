@@ -30,6 +30,7 @@ DOWNLOAD_URL=${DOWNLOAD_URL:-}
 ASSET=xiaoai-bridge-edge-armv7
 DIR=/data/xiaoai-bridge-edge
 BOOT=/data/init.sh
+START=$DIR/start.sh
 BIN=$DIR/xiaoai-bridge-edge
 
 say() { echo "==> $*"; }
@@ -118,11 +119,41 @@ restore() {
     [ -n "$previous" ] || return 0
     rm -f "$BIN"
     cp "$previous" "$BIN"
+    install_start
     start_bridge
 }
-# Restart only the bridge, even if the user runs other commands at boot.
-start_bridge() { sh -c "$(boot_script)" </dev/null >/dev/null 2>&1 & }
+# Older binaries ignore extra arguments to --version and print just the version.
+install_start() {
+    "$BIN" --version --start-script >"$tmp/start.sh" || return 1
+    if ! grep -qx '#!/bin/sh' "$tmp/start.sh"; then
+        inline_boot_script >"$tmp/start.sh"
+    fi
+    if [ -f "$START" ] && [ ! -L "$START" ] && cmp -s "$tmp/start.sh" "$START"; then
+        return
+    fi
+    cp "$tmp/start.sh" "$START.tmp" &&
+        chmod 700 "$START.tmp" &&
+        mv "$START.tmp" "$START"
+}
+
+# Never replay unrelated boot commands when restarting the bridge.
+start_bridge() {
+    if [ -f "$START" ]; then
+        sh "$START" </dev/null >/dev/null 2>&1 &
+    else
+        sh -c "$(inline_boot_script)" </dev/null >/dev/null 2>&1 &
+    fi
+}
+
 boot_script() {
+    cat <<'EOF'
+#!/bin/sh
+sh /data/xiaoai-bridge-edge/start.sh </dev/null >/dev/null 2>&1 &
+EOF
+}
+
+# Preserve both historical templates verbatim for migration and uninstall.
+inline_boot_script() {
     cat <<'EOF'
 #!/bin/sh
 # Started by /etc/rc.local. Written by the open-xiaoai-bridge installer.
@@ -138,7 +169,6 @@ exec ./xiaoai-bridge-edge </dev/null >/dev/null 2>&1
 EOF
 }
 
-# Exact match only. Keep previous templates here when changing boot_script.
 legacy_boot_script() {
     cat <<'EOF'
 #!/bin/sh
@@ -160,7 +190,7 @@ boot_kind() {
         echo missing
     elif boot_script | cmp -s "$BOOT" -; then
         echo current
-    elif legacy_boot_script | cmp -s "$BOOT" -; then
+    elif inline_boot_script | cmp -s "$BOOT" - || legacy_boot_script | cmp -s "$BOOT" -; then
         echo legacy
     else
         echo custom
@@ -168,6 +198,11 @@ boot_kind() {
 }
 
 install_boot() {
+    if ! install_start; then
+        rm -f "$START.tmp"
+        restore
+        fail "无法安装启动脚本，已取消升级"
+    fi
     case $(boot_kind) in
     current)
         [ -x "$BOOT" ] || chmod 700 "$BOOT"
@@ -176,7 +211,8 @@ install_boot() {
     custom)
         # A custom script can survive uninstall even when the binary is gone.
         if [ -n "$previous" ] || [ -L "$BOOT" ] || grep -Fq "$DIR" "$BOOT"; then
-            say "保留自定义的 ${BOOT}，请确认开机时会启动小爱桥"
+            grep -Fq "$START" "$BOOT" 2>/dev/null ||
+                say "保留自定义的 ${BOOT}，请将原小爱桥启动命令改为 sh $START &"
             return
         fi
         backup_client
@@ -219,7 +255,7 @@ uninstall() {
         rm -rf "$DIR"
         say "已删除程序和全部设置"
     else
-        rm -f "$BIN"
+        rm -f "$BIN" "$START"
         say "已删除程序，设置保留在 $DIR"
     fi
     sync
