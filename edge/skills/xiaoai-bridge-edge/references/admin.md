@@ -119,4 +119,4 @@ api -X POST -d '{"source":"auto"}' "$A/update/check"              # 有没有新
 api -X POST -d '{"source":"auto"}' "$A/update"                    # 开始升级
 ```
 
-`source` 可选 `auto`、`gitee`、`github`。开始后每隔几秒读一次 `GET /update`，程序重启期间会连不上，继续重试。`state` 为 `done` 且 `version` 变了才算升级成功；`failed` 时看 `log`，原版本仍在使用。下载可能要几分钟。返回 404 说明音箱上的版本还没有这个功能，让用户 SSH 重跑一次安装命令。
+`source` 可选 `auto`、`gitee`、`github`。检查结果里 `older` 为 `true` 表示下载源上的版本比当前的旧，不要发起升级。开始后每隔几秒读一次 `GET /update`，程序重启期间会连不上，继续重试。`state` 为 `done` 且 `version` 变了才算升级成功；`failed` 时看 `log`，原版本仍在使用。下载可能要几分钟。返回 404 说明音箱上的版本还没有这个功能，让用户 SSH 重跑一次安装命令。

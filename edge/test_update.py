@@ -75,12 +75,21 @@ with tempfile.TemporaryDirectory() as tmp:
 
         assert call("/check", {})[0] == 502  # neither source has a release
         own = hashlib.sha256(BINARY.read_bytes()).hexdigest()
-        publish("gitee", own, "main@old")
+        publish("gitee", own, "main@old 99999999999")
         # Only Gitee answers, so automatic falls back to it.
-        assert call("/check", {})[1] == {"version": version, "latest": "main@old", "available": False}
-        publish("github", "0" * 64, "main@new")
+        assert call("/check", {})[1] == {"version": version, "latest": "main@old", "available": False,
+                                             "older": False}
+        publish("github", "0" * 64, "main@new 99999999999")
+        assert call("/check", {})[1] == {"version": version, "latest": "main@new", "available": True, "older": False}
+        # An older build, or one from before times were recorded, is not offered.
+        for line in ("main@past 1000", "main@past"):
+            publish("github", "0" * 64, line)
+            data = call("/check", {})[1]
+            assert data["older"] and not data["available"], data
+        publish("github", "0" * 64, "main@new 99999999999")
         # GitHub decides what is current.
-        assert call("/check", {"source": "auto"})[1] == {"version": version, "latest": "main@new", "available": True}
+        assert call("/check", {"source": "auto"})[1] == {"version": version, "latest": "main@new", "available": True,
+                                                     "older": False}
         assert call("/check", {"source": "gitee"})[1]["available"] is False
         assert call("/check", {"source": "elsewhere"})[0] == 422
 

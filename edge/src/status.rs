@@ -9,6 +9,8 @@ use std::{
 
 /// Branch or tag and commit, set by build.rs.
 pub const VERSION: &str = env!("EDGE_VERSION");
+/// Commit time in seconds, empty when built without git.
+pub const BUILD_TIME: &str = env!("EDGE_BUILD_TIME");
 static EVENTS: Mutex<VecDeque<(SystemTime, String)>> = Mutex::new(VecDeque::new());
 pub fn record(message: impl Into<String>) {
     let message = message.into();

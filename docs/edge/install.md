@@ -76,6 +76,8 @@ curl -fsSL https://raw.githubusercontent.com/coderzc/open-xiaoai-bridge/main/edg
 
 安装包在 GitHub 和 Gitee 上各有一份。默认「自动」：以 GitHub 上的校验值判断哪个是最新版，优先从 Gitee 下载；Gitee 还没跟上或下载失败时改从 GitHub 下载。GitHub 连不上时只用 Gitee。
 
+升级只会往新版本走：下载到的版本比当前的旧时会取消。想退回旧版，指定版本号、安装本地文件，或加上 `ALLOW_DOWNGRADE=1`。
+
 用 `SOURCE` 指定来源，可选 `auto`、`gitee`、`github`：
 
 ```sh

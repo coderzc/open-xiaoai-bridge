@@ -48,6 +48,20 @@ fn main() {
         }
     }
     println!("cargo:rustc-env=EDGE_VERSION={version}");
+    // Orders builds, so an update never goes backwards. Uncommitted work is
+    // newer than its commit.
+    let time = if version.contains("-local") {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .map(|t| t.as_secs().to_string())
+    } else {
+        git(&["log", "-1", "--format=%ct"])
+    };
+    println!(
+        "cargo:rustc-env=EDGE_BUILD_TIME={}",
+        time.unwrap_or_default()
+    );
     let mut inputs = vec![
         "src",
         "index.html",
