@@ -112,3 +112,59 @@ with tempfile.TemporaryDirectory() as tmp:
         proc.wait()
         server.shutdown()
 print("Update check, start, progress and failure OK")
+
+
+def check_installer(root):
+    # Run the installer's actual checks against a small fake /proc tree.
+    script = Path(__file__).with_name("install.sh").read_text()
+    definitions, _ = script.split('[ "$(id -u)"', 1)
+    helpers = definitions.replace("/proc/", "./proc/")
+    assert "healthy() {" in helpers and "stop_for_install() {" in helpers
+    helpers += """
+BIN=$(pwd -P)/installed
+pidof() { echo 42; }
+curl() { return 0; }
+sleep() { :; }
+stop() { :; }
+"""
+
+    def run(command, ok):
+        result = subprocess.run(["sh", "-c", helpers + command], cwd=root,
+                                capture_output=True, text=True)
+        assert result.returncode == (0 if ok else 1), (command, result.stderr)
+        return result.stderr
+
+    tcp = root / "proc/net/tcp"
+    tcp.parent.mkdir(parents=True)
+    proc = root / "proc/42"
+    (proc / "fd").mkdir(parents=True)
+    (proc / "cmdline").write_bytes(b"xiaoai-bridge-edge\0")
+    (proc / "fd/3").symlink_to("socket:[123]")
+    exe = proc / "exe"
+    exe.symlink_to(root / "temporary")
+    (root / "installed").write_bytes(b"local build")
+    (root / "candidate").write_bytes(b"new build")
+    tcp.write_text("0: 0100007F:2385 00000000:0000 0A 0:0 0:0 0 0 0 123\n")
+    assert "9093" in run("check_listener", False)
+    run("healthy candidate", False)
+    exe.unlink()
+    exe.symlink_to(root / "installed")
+    run("check_listener", True)
+    assert "未释放" in run("stop_for_install", False)
+    run("healthy candidate", False)
+    run("healthy installed", True)
+    run("curl() { return 22; }; healthy installed", False)
+    (proc / "fd/3").unlink()
+    (proc / "fd/3").symlink_to("socket:[456]")
+    run("healthy installed", False)
+    (proc / "fd/3").unlink()
+    (proc / "fd/3").symlink_to("socket:[123]")
+    (proc / "cmdline").write_bytes(b"xiaoai-bridge-edge\0--aec-worker\0")
+    run("healthy installed", False)
+    tcp.write_text("0: 0100007F:2385 00000000:0000 06 0:0 0:0 0 0 0 0\n")
+    run("stop_for_install", True)
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    check_installer(Path(tmp).resolve())
+print("Installer listener ownership and running binary checks OK")

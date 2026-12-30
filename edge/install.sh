@@ -50,6 +50,27 @@ main_process() {
         grep -q -- --aec-worker "/proc/$pid/cmdline" 2>/dev/null || echo "$pid"
     done
 }
+# The bridge binds 127.0.0.1:9093 (hex 2385) before starting the web UI.
+# Only LISTEN sockets matter. An unrelated HTTP response is not proof of startup.
+listener() {
+    awk '$2 ~ /^(0100007F|00000000):2385$/ && $4 == "0A" { print $10 }' /proc/net/tcp
+}
+owner() {
+    for pid in $(main_process); do
+        for fd in /proc/"$pid"/fd/*; do
+            if [ "$(readlink "$fd" 2>/dev/null)" = "socket:[$1]" ]; then
+                echo "$pid"
+                return 0
+            fi
+        done
+    done
+    return 1
+}
+check_listener() {
+    socket=$(listener) || fail "无法检查本机端口 9093，已取消安装"
+    [ -z "$socket" ] || owner "$socket" >/dev/null ||
+        fail "端口 9093 被安装目录以外的程序占用。请先停止临时版本或重启音箱，再重新安装"
+}
 stop() {
     [ -n "$(running)" ] || return 0
     # Only the program. Ending its audio process at the same time makes it start
@@ -74,7 +95,25 @@ stop() {
     start
     fail "旧进程没有退出，请重启音箱后再试"
 }
+stop_for_install() {
+    stop
+    if ! socket=$(listener) || [ -n "$socket" ]; then
+        rm -f "$BIN.new"
+        fail "端口 9093 未释放，未替换程序。请重启音箱后再试"
+    fi
+}
 start() { sh "$BOOT" </dev/null >/dev/null 2>&1 & }
+healthy() {
+    i=0
+    until socket=$(listener) && [ -n "$socket" ] &&
+        pid=$(owner "$socket") &&
+        curl -fs -o /dev/null -m 3 http://127.0.0.1:9093/ &&
+        cmp -s "/proc/$pid/exe" "$1"; do
+        i=$((i + 1))
+        [ $i -le 20 ] || return 1
+        sleep 1
+    done
+}
 restore() {
     [ -n "$previous" ] || return 0
     rm -f "$BIN"
@@ -180,6 +219,7 @@ fi
 grep -q "$BOOT" /etc/rc.local || fail "固件开机时不会执行 $BOOT，请先按 open-xiaoai 的教程刷机"
 command -v ubus >/dev/null || fail "找不到 ubus，这个固件不支持"
 
+check_listener
 tmp=/tmp/xiaoai-bridge-edge-install
 rm -rf "$tmp"
 mkdir "$tmp"
@@ -228,11 +268,11 @@ if [ "$free" -gt "$size" ]; then
         rm -f "$BIN.new"
         fail "写入 /data 失败"
     }
-    stop
+    stop_for_install
     mv "$BIN.new" "$BIN"
 else
     # No room for two copies on /data. The old one stays in memory.
-    stop
+    stop_for_install
     rm -f "$BIN"
     sync
     if ! cp "$tmp/$ASSET" "$BIN" || ! cmp -s "$tmp/$ASSET" "$BIN"; then
@@ -270,19 +310,11 @@ USERNAME=
 sync
 start
 
-healthy() {
-    i=0
-    until curl -s -o /dev/null -m 3 http://127.0.0.1:9093/; do
-        i=$((i + 1))
-        [ $i -le 20 ] || return 1
-        sleep 1
-    done
-}
-if ! healthy; then
+if ! healthy "$tmp/$ASSET"; then
     if [ -n "$previous" ]; then
         stop
         restore
-        healthy && fail "新版本启动失败，已换回旧版"
+        healthy "$previous" && fail "新版本启动验证失败，已换回旧版"
     fi
     fail "服务没有启动，请在音箱上运行 cd $DIR && ./xiaoai-bridge-edge 查看原因"
 fi
