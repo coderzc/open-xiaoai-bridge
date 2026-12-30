@@ -14,7 +14,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-[hidden],.filtered{display:none!important}
+[hidden]{display:none!important}
 h1{font-size:22px;line-height:1.3;margin:0;letter-spacing:.01em}h2{font-size:16px;margin:0}h3{font-size:13px;font-weight:600;color:var(--soft);margin:24px 0 2px}
 p{margin:4px 0 12px;color:var(--soft);font-size:14px}small{color:var(--soft);font-size:13px}
 code{font-size:13px;overflow-wrap:anywhere}
@@ -96,8 +96,6 @@ select option,select optgroup{color:#131a2a;background:#fff}
 .ruleMeta button:last-child{margin-left:auto;background:#fdecef;color:var(--bad)}
 .hint{display:block;margin-top:8px}
 .empty{padding:22px 18px;color:var(--soft);font-size:14px}
-#filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
-#filters input,#filters select{flex:1 1 140px;margin:0;background-color:#fff}
 
 details{margin-top:12px;padding:0 16px;background:var(--card);border-radius:var(--radius)}
 details[open]{padding-bottom:18px}
@@ -227,7 +225,13 @@ dialog::backdrop{background:#131a2a80}
 <section class="page" id="routes">
 <div class="row"><h1>说什么，交给谁</h1><label style="display:flex;align-items:center;gap:8px;margin:0"><input type="checkbox" id="enabled">启用</label></div>
 <p id="summary" class="error"></p>
-<div id="filters"><input type="search" id="ruleSearch" placeholder="搜索指令" aria-label="搜索指令"><select id="ruleTarget" aria-label="按交给谁筛选"></select><small id="ruleCount"></small><button type="button" class="quiet" id="clearFilter">清除</button></div>
+
+<details id="try"><summary>试一句，看看会交给谁</summary>
+<p>只做匹配，不会真的执行或播报。</p>
+<select id="follow" aria-label="对话状态"><option value="">刚开始说</option><option value="current">按音箱现在的对话</option><option value="xiaoai">正在和小爱连续对话</option><option value="openai">正在和 OpenAI 连续对话</option><option value="claw">正在和 OpenClaw 连续对话</option><option value="t3">正在和 T3 Code 连续对话</option></select>
+<div class="row"><select id="trialWake" aria-label="先喊什么"></select><input id="trialText" aria-label="接着说什么" placeholder="接着说什么"><button type="button" id="match">试一下</button></div>
+<output id="matchResult" aria-live="polite"></output>
+</details>
 
 <div class="group">
 <div class="row"><h2>直接喊唤醒词</h2><button class="quiet" type="button" id="addWake">添加唤醒词</button></div>
@@ -259,12 +263,6 @@ dialog::backdrop{background:#131a2a80}
 <label class="switch card"><input id="bargeIn" type="checkbox"><span>播报时可以直接开口打断<small>实验功能，仅 LX06。只在连续对话里生效，附近的说话声也可能打断。<em id="bargeStatus" style="font-style:normal"></em></small></span></label>
 </div>
 
-<details id="try"><summary>试一句，看看会交给谁</summary>
-<p>只做匹配，不会真的执行或播报。</p>
-<select id="follow" aria-label="对话状态"><option value="">刚开始说</option><option value="current">按音箱现在的对话</option><option value="xiaoai">正在和小爱连续对话</option><option value="openai">正在和 OpenAI 连续对话</option><option value="claw">正在和 OpenClaw 连续对话</option><option value="t3">正在和 T3 Code 连续对话</option></select>
-<div class="row"><select id="trialWake" aria-label="先喊什么"></select><input id="trialText" aria-label="接着说什么" placeholder="接着说什么"><button type="button" id="match">试一下</button></div>
-<output id="matchResult" aria-live="polite"></output>
-</details>
 </section>
 
 <section class="page catalog" id="agents" hidden>
@@ -690,23 +688,7 @@ function upgrade(s){
  return {rules,scripts}
 }
 let ruleRows=[],hits=[]
-const follow=$('#follow'),search=$('#ruleSearch'),filter=$('#ruleTarget')
-function filterRules(){
- $('#filters').hidden=routing.rules.length<9
- const q=search.value.trim().toLowerCase(),target=filter.value
- let shown=0
- for(const {rule,row,extra} of ruleRows){
-  const visible=(!target||rule.target===target)&&(rule.keyword+' '+labelFor(rule.target)).toLowerCase().includes(q)
-  row.hidden=!visible
-  if(extra)extra.classList.toggle('filtered',!visible)
-  if(visible)shown++
- }
- $('#ruleCount').textContent=shown+' / '+routing.rules.length
-}
-function resetFilter(){search.value='';filter.value='';filterRules()}
-search.oninput=filterRules;filter.onchange=filterRules
-search.onkeydown=e=>{if(e.key==='Enter')e.preventDefault()}
-$('#clearFilter').onclick=resetFilter
+const follow=$('#follow')
 function ruleActions(rule,row){
  const extra=null
  const meta=element('div'),stat=element('small'),warning=element('small')
@@ -725,7 +707,7 @@ function ruleActions(rule,row){
   const clone={...rule,disabled:true}
   routing.rules.splice(routing.rules.indexOf(rule)+1,0,clone)
   openRules.add(clone)
-  resetFilter();draw();dirty()
+  draw();dirty()
   ruleRows.find(x=>x.rule===clone).row.querySelector('input.phrase').select()
   statusText('副本已停用，修改匹配内容后可启用')
  })
@@ -758,11 +740,7 @@ function scriptUsers(){
 }
 function updateTargets(){
  scriptUsers()
- const previous=filter.value
- filter.replaceChildren(new Option('全部',''))
- for(const t of new Set(routing.rules.map(r=>r.target)))filter.add(new Option(labelFor(t),t))
- filter.value=[...filter.options].some(o=>o.value===previous)?previous:''
- filterRules();ruleSummary()
+ ruleSummary()
 }
 follow.onchange=()=>{
  $('#trialWake').disabled=!!follow.value
@@ -822,7 +800,6 @@ function turns(rule,changed){
 $('#nativeMode').onchange=()=>{routing.native_continuous=$('#nativeMode').value==='continuous';dirty()}
 const openRules=new WeakSet()
 function addOnce(){
- resetFilter()
  const used=routing.rules.filter(r=>['once','prefix'].includes(r.trigger)).map(r=>r.keyword)
  const [keyword,target]=[['让龙虾','claw'],['让小白','t3'],['问小黑','openai']].find(([word])=>!used.includes(word))||['','openai']
  const added={trigger:'once',keyword,target}
@@ -937,7 +914,6 @@ function draw(){
  updateInfo()
 }
 function addRule(wake){
- resetFilter()
  const added={trigger:wake?'wake':'contains',keyword:'',target:'openai'}
  routing.rules.push(added);openRules.add(added)
  if(wake){$('#listen').checked=true;if(!$('#enabled').checked)$('#mode').value='test'}
@@ -1258,7 +1234,7 @@ $('#test').onclick=async()=>{
 }
 $('form').oninput=e=>{
  if(e.target.closest('#access'))return
- if(['ruleSearch','ruleTarget','follow'].includes(e.target.id))return
+ if(e.target.id==='follow')return
  if(['trialWake','trialText'].includes(e.target.id)){serial++;$('#matchResult').textContent='';return}
  if(e.target.id==='question')$('#result').textContent=''
  if(!['scriptList','question'].includes(e.target.id)&&!e.target.closest('.CodeMirror'))dirty()
@@ -1496,7 +1472,7 @@ async function submitSection(remove=false){
    const issue=(res.headers.get('content-type')||'').includes('application/json')?(await res.json()).error:null
    const message=issue?.message||'保存失败，请检查配置和存储空间'
    if(issue?.code==='invalid_rule'){
-    resetFilter();openRules.add(routing.rules[issue.index]);draw()
+    openRules.add(routing.rules[issue.index]);draw()
     const input=ruleRows.find(x=>x.rule===routing.rules[issue.index])?.row.querySelector('input.phrase')
     if(input){fields.disabled=false;input.focus();input.select()}
    }
