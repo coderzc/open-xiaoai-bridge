@@ -357,8 +357,9 @@ enum Mode {
 }
 const FLOOR: f32 = -46.;
 const BELOW_MIC: f32 = 18.;
-const VOTES: u32 = 10;
-const NEEDED: u32 = 6;
+// Coughs and knocks are short, so a talker has to last: 12 of 16 hops.
+const VOTES: u32 = 16;
+const NEEDED: u32 = 12;
 const LEAD: usize = 19; // About 300 ms before the first voiced hop.
 const HOLD: u32 = 190;
 const QUIET: u32 = 75;
