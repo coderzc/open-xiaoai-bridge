@@ -119,19 +119,7 @@ impl Config {
         if s.model.trim().is_empty() || s.model.len() > 256 {
             return Err(invalid("请填写模型名称"));
         }
-        let url = reqwest::Url::parse(&s.base_url).map_err(|_| invalid("请检查服务地址"))?;
-        if !(url.scheme() == "https"
-            || (url.scheme() == "http"
-                && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))))
-            || !url.username().is_empty()
-            || url.password().is_some()
-            || url.query().is_some()
-            || url.fragment().is_some()
-        {
-            return Err(invalid(
-                "请使用 HTTPS 地址，不含凭据、查询参数或片段。本机调试可用 HTTP",
-            ));
-        }
+        services::endpoint(&s.base_url, false).map_err(invalid)?;
         if !self.api_key.bytes().all(|b| b.is_ascii_graphic()) {
             return Err(invalid("密钥包含无效字符"));
         }
