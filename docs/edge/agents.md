@@ -35,7 +35,7 @@
 
 ## OpenAI 兼容问答
 
-适用于 OpenAI、Ollama、LM Studio 等提供 `/chat/completions` 的服务。
+适用于 OpenAI、Ollama、LM Studio，以及 Hermes Agent 这类 Agent harness，只要提供 `/chat/completions` 接口。例如把唤醒词「小黑小黑」交给它。
 
 | 设置 | 说明 |
 |---|---|

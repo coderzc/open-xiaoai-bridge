@@ -114,7 +114,7 @@ GET /api/v1/admin/config 返回下列结构（示例省略 settings.services 和
     "base_url": "https://api.openai.com/v1",
     "model": "gpt-4o-mini",
     "timeout_secs": 30,
-    "kws": {"enabled": false, "detect_only": true, "threshold": 0.40, "words": ["小白小白", "龙虾龙虾", "你好小智"]},
+    "kws": {"enabled": false, "detect_only": true, "threshold": 0.40, "words": ["小白小白", "龙虾龙虾", "小黑小黑"]},
     "script": {"enabled": false, "origin": "", "source": ""}
   }
 }
