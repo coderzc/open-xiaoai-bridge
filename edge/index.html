@@ -1011,34 +1011,49 @@ async function watchUpdate(before){
  }
  watching=false;$('#startUpdate').disabled=$('#checkUpdate').disabled=false
 }
+let autoChecked=false
 async function loadUpdate(){
  try{
   const res=await fetch(updates,{cache:'no-store'})
   if(!res.ok)return
   const data=await res.json();showUpdate(data)
   if(data.state==='running')watchUpdate(data.version)
+  // Ask once per page whether a newer build exists.
+  if(!autoChecked){autoChecked=true;checkUpdate()}
  }catch{}
 }
-$('#checkUpdate').onclick=async()=>{
- const out=$('#updateStatus'),button=$('#checkUpdate')
- button.disabled=true;out.textContent='正在检查…'
+// The build name only; the commit time behind it is not for people.
+const shortVersion=v=>(v||'').split(' ')[0]
+async function checkUpdate(){
+ if(watching)return
+ const out=$('#updateStatus')
+ $('#checkUpdate').disabled=true;out.textContent='正在检查…'
  try{
   const res=await updateRequest(updates+'/check')
   if(!res.ok)throw Error(await res.text())
-  const data=await res.json()
-  out.textContent=data.older?'下载源上的版本 '+data.latest+' 比当前的旧，不会降级':data.available?'有新版本'+(data.latest?' '+data.latest:''):'已经是最新版本'
+  const data=await res.json(),latest=shortVersion(data.latest)
+  if(data.older)out.textContent='下载源上的版本 '+latest+' 比当前的旧，不会降级'
+  else if(data.available){
+   out.textContent='有新版本'+(latest?' '+latest:'')
+   if(confirm('发现新版本'+(latest?' '+latest:'')+'，现在升级？期间语音指令会中断几十秒，设置和密码会保留。'))startUpdate()
+  }
+  else out.textContent='已经是最新版本'
  }catch(e){out.textContent=e.message||'检查失败'}
- finally{button.disabled=false}
+ finally{$('#checkUpdate').disabled=false}
 }
-$('#startUpdate').onclick=async()=>{
+async function startUpdate(){
  const out=$('#updateStatus')
- if(!confirm('现在升级？期间语音指令会中断几十秒，设置和密码会保留。'))return
  try{
   const before=(await (await fetch(updates,{cache:'no-store'})).json()).version
   const res=await updateRequest(updates)
   if(!res.ok)throw Error(await res.text())
   out.textContent='已开始升级';watchUpdate(before)
  }catch(e){out.textContent=e.message||'无法开始升级'}
+}
+$('#checkUpdate').onclick=checkUpdate
+$('#startUpdate').onclick=async()=>{
+ if(!confirm('现在升级？期间语音指令会中断几十秒，设置和密码会保留。'))return
+ startUpdate()
 }
 $('#passwordForm').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#changePassword').click()}}
 $('#changePassword').onclick=async()=>{
