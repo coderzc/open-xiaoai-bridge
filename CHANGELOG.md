@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## edge-v0.1.0 - 未发布
+
+**目前只支持 LX06（固件 1.88.206 验证过），其他机型请用[家庭服务器版](https://github.com/coderzc/open-xiaoai-bridge/blob/main/docs/home-server/install.md)。**
+
+内置版首个版本：程序直接装进音箱，不再需要一台常开的电脑。
+
+- 用手机或电脑打开网页设置，不用改配置文件。
+- 自定义唤醒词，每个词可以交给 T3 Code、OpenClaw、OpenAI 兼容服务、小爱或一段脚本。
+- 说「小爱同学，让小白……」可以传话给 Agent，也可以按关键词触发脚本。
+- 支持连续对话，等待时间、欢迎语、告别语和退出词按 Agent 设置。
+- 支持豆包、OpenAI 兼容语音和 MLX-Audio。
+- 实验功能：播报时直接开口打断（仅 LX06）。
+- 一条命令安装、升级和卸载，见[安装文档](https://github.com/coderzc/open-xiaoai-bridge/blob/main/docs/edge/install.md)。
+
+已知限制：其他机型未经验证；小米云端已经执行的操作（如米家控制）无法拦截；网页默认使用 HTTP，只适合可信的家庭网络。
+
+## 未发布（家庭服务器版）
+
+- 源码移到 `home-server/`。Docker 用户不受影响，从源码运行请看[升级说明](https://github.com/coderzc/open-xiaoai-bridge/blob/main/docs/home-server/install.md#从旧目录升级)。
+
 ## v1.0.7 - 2026-07-14
 
 ### 重点更新
