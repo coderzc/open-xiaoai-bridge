@@ -10,12 +10,12 @@
 ./prepare-kws.sh                                   # 首次：下载唤醒模型并转换
 cargo +1.88.0 test --locked --features bundled-kws
 cargo +1.88.0 build --locked --features bundled-kws
-for t in smoke test_api test_services test_password; do
+for t in smoke test_api test_services test_password test_update; do
   uv run --no-project --with aiohttp --with cryptography python $t.py || break
 done
 ```
 
-- 四个 Python 测试启动真实程序，用模拟的日志、`ubus` 和服务。它们都占用 9093 端口，**不能并行**，运行前先停掉手动启动的实例。
+- 五个 Python 测试启动真实程序，用模拟的日志、`ubus` 和服务。它们都占用 9093 端口，**不能并行**，运行前先停掉手动启动的实例。
 - `smoke.py` 有严格的时间窗口，机器很忙时取消事件的断言可能偶尔失败，先单独重跑一次再判断。
 - 本机预览网页：在一个空目录里运行 `/path/to/edge/target/debug/xiaoai-bridge-edge --local-admin`，打开 <http://127.0.0.1:9093/>。设置会写在当前目录。
 
@@ -36,6 +36,10 @@ rustup target add armv7-unknown-linux-musleabihf
 - 不在日志、事件、错误信息里写识别文本、密钥或令牌。
 - 设置结构要能读取旧版本的 `edge-config.json`，新字段提供默认值。
 - 用户能看到的变化，同步修改 `docs/edge/`；改变了设计取舍，同步修改 `docs/design/`。
+
+## 升级与下载源
+
+`install.sh` 会编译进程序，网页和接口的升级运行的就是它。改它等于同时改首次安装和远程升级，并且要考虑旧版本里带的仍是旧脚本。安装包另有一份在 Gitee，由私有仓库里的定时任务同步。
 
 ## 发布
 

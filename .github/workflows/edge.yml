@@ -41,7 +41,7 @@ jobs:
       - name: Integration tests
         run: |
           # They share a port, so they run one at a time.
-          for name in smoke test_api test_services test_password; do
+          for name in smoke test_api test_services test_password test_update; do
             run="uv run --no-project --with aiohttp --with cryptography python $name.py"
             # Tight timing windows can miss on a busy runner.
             $run || $run
@@ -84,6 +84,12 @@ jobs:
           (cd editor && npm ci --ignore-scripts)
           python3 licenses.py dist/THIRD_PARTY_LICENSES.txt
           (cd dist && sha256sum xiaoai-bridge-edge-armv7 | tee xiaoai-bridge-edge-armv7.sha256)
+          # What the update check shows for this build.
+          case $GITHUB_REF in
+            refs/tags/*) name=${GITHUB_REF_NAME#edge-} ;;
+            *) name=$GITHUB_REF_NAME ;;
+          esac
+          echo "$name@${GITHUB_SHA::7}" > dist/xiaoai-bridge-edge-armv7.version
       - uses: actions/upload-artifact@v4
         with:
           name: xiaoai-bridge-edge

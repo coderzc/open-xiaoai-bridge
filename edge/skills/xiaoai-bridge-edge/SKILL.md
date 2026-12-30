@@ -1,6 +1,6 @@
 ---
 name: xiaoai-bridge-edge
-description: 通过 HTTP 接口管理装在小爱音箱里的 XiaoAI Bridge Edge（open-xiaoai-bridge 内置版）。用户要让音箱说话或放音频、打断播放、查看或修改唤醒词和语音指令、配置 Agent 和语音合成、编写脚本，或排查“喊了没反应”“Agent 不回答”“网页打不开”时使用。不适用于运行在 NAS 或电脑上的家庭服务器版。
+description: 通过 HTTP 接口管理装在小爱音箱里的 XiaoAI Bridge Edge（open-xiaoai-bridge 内置版）。用户要让音箱说话或放音频、打断播放、查看或修改唤醒词和语音指令、配置 Agent 和语音合成、编写脚本、升级版本，或排查“喊了没反应”“Agent 不回答”“网页打不开”时使用。不适用于运行在 NAS 或电脑上的家庭服务器版。
 ---
 
 # 管理 XiaoAI Bridge Edge

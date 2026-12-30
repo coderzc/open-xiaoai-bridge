@@ -61,6 +61,16 @@ curl -X POST http://音箱IP:9080/api/v1/user/tts \
 
 管理接口已移除 /services 及其子路径。调用方按配置项改用 /agents 或 /tts，每项独立校验版本。PUT 提交 revision、可选的 if_version 和 fields 对象。有凭据的提供方还可以传 key_ref，空字符串解除引用。原有音箱配置文件、全量 /config 和用户语音合成接口 /api/v1/user/tts 保持兼容。
 
+### 版本与升级
+
+| 接口 | 用法 |
+|---|---|
+| GET /update | 当前版本 `version`、升级状态 `state`（idle、running、done、failed）和安装过程的最后几行 `log` |
+| POST /update/check | 返回 `latest`（最新版本号，可能为空）和 `available`。请求体 `{"source":"auto"}`，可选 auto、gitee、github |
+| POST /update | 升级到 `main` 的最新版，请求体同上。返回 202 后在后台进行，正在升级时返回 409 |
+
+升级时程序会重启，接口会短暂连不上，稍后重新读取 `state`。
+
 修改网页登录用 `PUT /password`，提交 current_username、current_password、username 和 password，成功返回 204。
 
 ### 示例：修改一个 Agent 的声音

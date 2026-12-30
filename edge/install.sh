@@ -8,7 +8,11 @@
 #   sh install.sh --uninstall --purge also delete settings
 #
 # VERSION=main (default) follows the main branch. VERSION=0.1.0 pins a release.
-# Environment: VERSION, DOWNLOAD_URL (mirror), FORCE=1 (untested speaker model).
+# Environment:
+#   SOURCE=auto|gitee|github  where to download from, auto by default
+#   VERSION                   see above
+#   DOWNLOAD_URL              a mirror folder, instead of SOURCE
+#   FORCE=1                   install on an untested speaker model
 set -eu
 umask 077
 
@@ -17,7 +21,11 @@ case $VERSION in
 main) tag=edge-main ;;
 *) tag=edge-v$VERSION ;;
 esac
-DOWNLOAD_URL=${DOWNLOAD_URL:-https://github.com/coderzc/open-xiaoai-bridge/releases/download/$tag}
+SOURCE=${SOURCE:-auto}
+GITHUB_URL=${GITHUB_URL:-https://github.com/coderzc/open-xiaoai-bridge/releases/download}
+# A copy kept up to date by a scheduled job. Much faster from mainland China.
+GITEE_URL=${GITEE_URL:-https://gitee.com/coderzc/open-xiaoai-bridge/releases/download}
+DOWNLOAD_URL=${DOWNLOAD_URL:-}
 ASSET=xiaoai-bridge-edge-armv7
 DIR=/data/xiaoai-bridge-edge
 BOOT=/data/init.sh
@@ -66,6 +74,12 @@ stop() {
     fail "旧进程没有退出，请重启音箱后再试"
 }
 start() { sh "$BOOT" </dev/null >/dev/null 2>&1 & }
+restore() {
+    [ -n "$previous" ] || return 0
+    rm -f "$BIN"
+    cp "$previous" "$BIN"
+    start
+}
 ours() { [ -f "$BOOT" ] && grep -q "cd $DIR" "$BOOT"; }
 
 uninstall() {
@@ -99,6 +113,41 @@ login() {
     [ $# = 2 ] || fail "无法生成登录密码"
     USERNAME=$1
     PASSWORD=$2
+}
+
+fetch() {
+    # Give up on a stalled transfer instead of waiting forever.
+    curl -fL --connect-timeout 15 --retry 2 --speed-limit 512 --speed-time 60 -sS -o "$2" "$1"
+}
+# GitHub's checksum decides which build is current. Gitee can lag behind, so a
+# file from there is only taken when it matches, or when GitHub is unreachable.
+download() {
+    case $SOURCE in
+    auto) sums="$GITHUB_URL $GITEE_URL" files="$GITEE_URL $GITHUB_URL" ;;
+    github) sums=$GITHUB_URL files=$GITHUB_URL ;;
+    gitee) sums=$GITEE_URL files=$GITEE_URL ;;
+    *) fail "SOURCE 只能是 auto、gitee 或 github" ;;
+    esac
+    [ -z "$DOWNLOAD_URL" ] || { sums=mirror files=mirror; }
+    found=
+    for base in $sums; do
+        url=$base/$tag
+        [ "$base" != mirror ] || url=$DOWNLOAD_URL
+        fetch "$url/$ASSET.sha256" "$tmp/$ASSET.sha256" && found=1 && break
+    done
+    [ -n "$found" ] || return 1
+    for base in $files; do
+        url=$base/$tag
+        [ "$base" != mirror ] || url=$DOWNLOAD_URL
+        case $url in
+        *gitee*) say "从 Gitee 下载" ;;
+        *github*) say "从 GitHub 下载，可能需要几分钟" ;;
+        esac
+        fetch "$url/$ASSET" "$tmp/$ASSET" || continue
+        (cd "$tmp" && sha256sum -c "$ASSET.sha256" >/dev/null 2>&1) && return 0
+        say "这个源上的文件不是最新版或已损坏"
+    done
+    return 1
 }
 
 [ "$(id -u)" = 0 ] || fail "请用 root 登录音箱后运行"
@@ -139,11 +188,7 @@ if [ -n "${1:-}" ]; then
     cp "$1" "$tmp/$ASSET"
 else
     say "下载 $VERSION"
-    for name in "$ASSET" "$ASSET.sha256"; do
-        curl -fL --connect-timeout 15 --retry 2 -sS -o "$tmp/$name" "$DOWNLOAD_URL/$name" ||
-            fail "下载失败。可以在电脑上下载 $ASSET，传到音箱后运行：sh install.sh ./$ASSET"
-    done
-    (cd "$tmp" && sha256sum -c "$ASSET.sha256" >/dev/null) || fail "文件校验不通过，请重新下载"
+    download || fail "下载失败。可以在电脑上下载 $ASSET，传到音箱后运行：sh install.sh ./$ASSET"
 fi
 chmod 700 "$tmp/$ASSET"
 new=$("$tmp/$ASSET" --version) || fail "程序无法在这台音箱上运行"
@@ -157,6 +202,11 @@ old=0
 [ $((free + old)) -gt "$size" ] || fail "/data 空间不足，需要 ${size} KB，剩余 ${free} KB"
 
 say "安装 $new"
+previous=
+if [ -f "$BIN" ]; then
+    cp "$BIN" "$tmp/old"
+    previous=$tmp/old
+fi
 if [ "$free" -gt "$size" ]; then
     cp "$tmp/$ASSET" "$BIN.new" && cmp -s "$tmp/$ASSET" "$BIN.new" || {
         rm -f "$BIN.new"
@@ -165,14 +215,12 @@ if [ "$free" -gt "$size" ]; then
     stop
     mv "$BIN.new" "$BIN"
 else
-    # No room for two copies. Keep the old one in memory until the new one is written.
-    cp "$BIN" "$tmp/old"
+    # No room for two copies on /data. The old one stays in memory.
     stop
     rm -f "$BIN"
     sync
     if ! cp "$tmp/$ASSET" "$BIN" || ! cmp -s "$tmp/$ASSET" "$BIN"; then
-        cp "$tmp/old" "$BIN"
-        start
+        restore
         fail "写入 /data 失败，已换回旧版"
     fi
 fi
@@ -206,12 +254,22 @@ USERNAME=
 sync
 start
 
-i=0
-until curl -s -o /dev/null http://127.0.0.1:9093/; do
-    i=$((i + 1))
-    [ $i -le 20 ] || fail "服务没有启动，请在音箱上运行 cd $DIR && ./xiaoai-bridge-edge 查看原因"
-    sleep 1
-done
+healthy() {
+    i=0
+    until curl -s -o /dev/null -m 3 http://127.0.0.1:9093/; do
+        i=$((i + 1))
+        [ $i -le 20 ] || return 1
+        sleep 1
+    done
+}
+if ! healthy; then
+    if [ -n "$previous" ]; then
+        stop
+        restore
+        healthy && fail "新版本启动失败，已换回旧版"
+    fi
+    fail "服务没有启动，请在音箱上运行 cd $DIR && ./xiaoai-bridge-edge 查看原因"
+fi
 ip=$(ip route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
 echo
 echo "安装完成：$new"
