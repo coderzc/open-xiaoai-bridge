@@ -68,9 +68,13 @@ ssh -o HostKeyAlgorithms=+ssh-rsa root@音箱IP 'cd /tmp && sh install.sh ./xiao
 
 默认装的是 `main` 分支的最新版：代码每次更新后自动测试、编译，测试通过才会发布。
 
-升级会保留内容相同的 `/data/init.sh`，自动更新旧版默认脚本。如果你改过脚本，升级会保留修改，请确认它仍会启动小爱桥。升级时只启动小爱桥，其他开机命令要等音箱重启才会执行。
+小爱桥的启动逻辑在 `/data/xiaoai-bridge-edge/start.sh`，升级时会自动更新。自己的开机命令请写在 `/data/init.sh` 里。升级不会重复执行这些命令。
 
-**从旧版首次升级时**，网页仍会运行旧版自带的安装脚本，可能覆盖修改。如果你改过 `/data/init.sh`，请先备份，再通过 SSH 运行上面的最新版安装命令。
+**从旧版首次升级时**，网页用的是旧版自带的安装脚本。要立即切换到新入口，请先备份 `/data/init.sh`，再通过 SSH 运行上面的最新版安装命令。旧版默认脚本会自动迁移。如果你修改过脚本，安装程序会保留它，请把其中原来启动小爱桥的部分替换成下面这一行，其他命令照旧保留。
+
+```sh
+sh /data/xiaoai-bridge-edge/start.sh </dev/null >/dev/null 2>&1 &
+```
 
 想固定在某个正式版本，或者最新版有问题要退回去，指定版本号：
 
@@ -134,6 +138,7 @@ curl -fsSL https://raw.githubusercontent.com/coderzc/open-xiaoai-bridge/main/edg
 | 位置 | 内容 |
 |---|---|
 | `/data/xiaoai-bridge-edge/` | 程序和全部设置，权限 0700 |
-| `/data/init.sh` | 开机启动脚本。原文件备份为 `/data/xiaoai-bridge-edge/init.client` |
+| `/data/xiaoai-bridge-edge/start.sh` | 小爱桥启动脚本，随版本更新，请勿手动修改 |
+| `/data/init.sh` | 开机时调用 `start.sh`，可添加自己的命令。原文件备份为 `/data/xiaoai-bridge-edge/init.client` |
 
 不修改系统分区。

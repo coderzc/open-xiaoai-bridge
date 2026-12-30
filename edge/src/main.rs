@@ -266,7 +266,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     match args.get(1).map(String::as_str) {
         Some("--version") => {
-            println!("{} {}", status::VERSION, status::BUILD_TIME);
+            if args.get(2).map(String::as_str) == Some("--start-script") {
+                print!("{}", include_str!("../start.sh"));
+            } else {
+                println!("{} {}", status::VERSION, status::BUILD_TIME);
+            }
             return Ok(());
         }
         Some("--new-login") => return lan::new_login().await,
