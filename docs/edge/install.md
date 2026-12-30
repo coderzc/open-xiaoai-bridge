@@ -24,6 +24,8 @@
    curl -fsSL https://raw.githubusercontent.com/coderzc/open-xiaoai-bridge/main/edge/install.sh | sh
    ```
 
+   音箱从 GitHub 下载可能很慢，几分钟没有新输出也是正常的，请等它跑完。
+
 3. 看到下面的内容就是装好了：
 
    ```text
@@ -35,7 +37,7 @@
 
    密码只显示这一次，请记下来。
 
-4. 用手机或电脑打开网页，登录后在「Agent 提供方」填写连接信息，再到「语音指令」分配唤醒词。下一步看[语音指令](voice-commands.md)。
+4. 用手机或电脑打开网页并登录。先在「Agent 提供方」填写连接信息并保存，再到「语音指令」添加唤醒词、选好交给谁，点保存。下一步看[语音指令](voice-commands.md)。
 
 ### 音箱下载不了文件
 

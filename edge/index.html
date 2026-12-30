@@ -920,7 +920,7 @@ function draw(){
 function addRule(wake){
  const added={trigger:wake?'wake':'contains',keyword:'',target:'openai'}
  routing.rules.push(added);openRules.add(added)
- if(wake){$('#listen').checked=true;if(!$('#enabled').checked)$('#mode').value='test'}
+ if(wake)$('#listen').checked=true
  draw();dirty();all(wake?'#wakes input.phrase':'#commands input.phrase').at(-1).focus()
 }
 $('#addWake').onclick=()=>addRule(true)
@@ -1168,14 +1168,17 @@ for(const k of ['source','errorReply','scriptTimeout'])$('#'+k).oninput=()=>{
 function readScript(){return {...routing.scripts[active].script,http_timeout_secs:$('#scriptTimeout').value?$('#scriptTimeout').valueAsNumber:undefined,enabled:true,source:$('#source').value}}
 function show(data){
  versions=data.versions||{}
- version=data.revision;original=data.settings;routing=JSON.parse(JSON.stringify(upgrade(original)));changes.clear();for(const item of routing.scripts)savedNames.set(item,item.name);active=Math.min(active,Math.max(0,routing.scripts.length-1))
+ version=data.revision;original=data.settings
+ // Revision 0 is a new installation: the old defaults are not the user's own rules.
+ const fresh=data.revision===0&&!original.routing
+ routing=fresh?{rules:[],scripts:[]}:JSON.parse(JSON.stringify(upgrade(original)));changes.clear();for(const item of routing.scripts)savedNames.set(item,item.name);active=Math.min(active,Math.max(0,routing.scripts.length-1))
  const {kws,services}=original
  loadServices(services,data.key_set?[...data.keys_set,'openai']:data.keys_set,data.key_refs||{})
- $('#listen').checked=kws.enabled;$('#bargeIn').checked=!!kws.barge_in;$('#announce').checked=!kws.silent_start;$('#mode').value=kws.detect_only?'test':'ask';$('#threshold').value=kws.threshold
+ $('#listen').checked=kws.enabled;$('#bargeIn').checked=!!kws.barge_in;$('#announce').checked=!kws.silent_start;$('#mode').value=kws.detect_only&&!fresh?'test':'ask';$('#threshold').value=kws.threshold
  $('#nativeMode').value=routing.native_continuous?'continuous':'single'
- $('#enabled').checked=original.enabled
+ $('#enabled').checked=fresh||original.enabled
  for(const k of ['base_url','model','timeout_secs'])$('#'+k).value=original[k]
- fields.disabled=save.disabled=false;draw();edit();markers();statusText(original.routing?'':'已按旧设置生成指令，保存后生效')
+ fields.disabled=save.disabled=false;draw();edit();markers();statusText(original.routing||fresh?'':'已按旧设置生成指令，保存后生效')
  const cmd=routing.rules.find(r=>r.trigger==='once')||routing.rules.find(r=>r.trigger!=='wake')
  $('#trialText').value=cmd&&cmd.trigger!=='regex'?cmd.keyword+(['once','prefix'].includes(cmd.trigger)?'，查询温度':''):'查询温度'
 }
@@ -1408,7 +1411,7 @@ function markers(){
   if(item)opt.textContent=item.name+(changes.has(item)?' *':'')
  }
  for(const b of all('#areas button'))b.classList.toggle('pending',all('nav [data-area="'+b.dataset.area+'"]').some(n=>n.classList.contains('pending')))
- save.textContent=!original.routing?'升级并保存全部':({routes:'保存指令',scripts:'保存脚本'}[currentPage()]||'保存')
+ save.textContent=!original.routing&&version?'升级并保存全部':({routes:'保存指令',scripts:'保存脚本'}[currentPage()]||'保存')
  save.disabled=currentPage()==='scripts'&&!routing.scripts[active]&&!!original.routing
  save.hidden=!!original.routing&&!changes.has(scope())
  saveBar()
