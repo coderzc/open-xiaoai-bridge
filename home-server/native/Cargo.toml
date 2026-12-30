@@ -13,7 +13,8 @@ pyo3-async-runtimes = { version = "0.24", features = [
     "attributes",
     "tokio-runtime",
 ] }
-open-xiaoai = { git = "https://github.com/coderzc/open-xiaoai.git", branch = "main" }
+# Vendored copy of coderzc/open-xiaoai packages/client-rust (see vendor/open-xiaoai/VENDORED.md)
+open-xiaoai = { path = "../vendor/open-xiaoai" }
 tokio = { version = "1.32.0", features = ["full"] }
 tokio-tungstenite = "0.26.2"
 serde = { version = "1.0", features = ["derive"] }

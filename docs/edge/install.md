@@ -3,7 +3,7 @@
 ## 前提
 
 - 音箱型号是 **LX06**（小爱音箱 Pro）。只在固件 1.88.206 上完整验证过，其他机型见[在其他机型上试用](#在其他机型上试用)。
-- 音箱已经按 [open-xiaoai 的教程](https://github.com/idootop/open-xiaoai/blob/main/docs/flash.md)刷机，能用 SSH 登录。
+- 音箱已经按 [open-xiaoai 的教程](../open-xiaoai/flash.md)刷机，能用 SSH 登录。
 - 音箱和你的手机、电脑在同一个局域网（IP 前三段相同）。
 
 不需要电脑一直开着，也不需要在音箱上安装其他东西。

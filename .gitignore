@@ -7,6 +7,8 @@ __pycache__
 # Rust
 target
 Cargo.lock
+# keep the vendored crate's lockfile (part of the vendored source)
+!home-server/vendor/open-xiaoai/Cargo.lock
 
 # IDE
 .idea/

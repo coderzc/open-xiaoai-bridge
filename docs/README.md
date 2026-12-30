@@ -43,3 +43,7 @@
 | [自定义唤醒词](design/wake-word.md) | 模型、匹配方法和真机实验记录 |
 | [插话打断](design/barge-in.md) | 回声消除和录音接管 |
 | [家庭服务器版架构](design/home-server.md) | 模块和工作流程 |
+
+## open-xiaoai 存档
+
+上游 [open-xiaoai](https://github.com/idootop/open-xiaoai) 已归档，本目录保存文档引用到的资料副本：[刷机教程](open-xiaoai/flash.md)、[补丁固件](open-xiaoai/client-patch.md)、[macOS 刷机工具](open-xiaoai/flash-tool.md)、[Client 补丁说明](open-xiaoai/client-rust.md)、[TTS 打断讨论](open-xiaoai/issue-36.md)、[仓库 README](open-xiaoai/repo-readme.md)、[用户协议](open-xiaoai/agreement.md)。来源和快照信息见 [目录说明](open-xiaoai/README.md)。
