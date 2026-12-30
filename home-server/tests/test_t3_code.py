@@ -1,6 +1,8 @@
 import asyncio
+from base64 import urlsafe_b64encode
 import json
 import sys
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -10,14 +12,16 @@ from aiohttp import web
 
 from config import APP_CONFIG
 from core import t3_code
-from core.t3_code import T3CodeError, check_connection, mcp_url, run_voice_task
-from core.t3_code_conversation import T3CodeConversationController
+from core.t3_code import T3AuthError, T3CodeError, check_connection, mcp_url, run_voice_task
+from core.t3_code_conversation import T3CodeConversationController, T3ConversationBackend
 from core.wakeup_session import WakeupSessionManager
 
 
 class T3CodeTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.calls = []
+        self.reject_from = None  # RPC method from which the server answers 401
+        self.enterContext(patch.object(t3_code, "_last_expiry_notice", None))
         self.send_run_id = "run-1"
         self.next_wait = [
             {"runId": "run-1", "status": "running", "timedOut": True},
@@ -44,6 +48,8 @@ class T3CodeTests(unittest.IsolatedAsyncioTestCase):
     async def handle_rpc(self, request):
         self.assertEqual(request.headers["Authorization"], "Bearer test-token")
         rpc = await request.json()
+        if self.reject_from == rpc["method"]:
+            return web.Response(status=401)
         if rpc["method"] == "initialize":
             result = {
                 "protocolVersion": rpc["params"]["protocolVersion"],
@@ -176,6 +182,45 @@ class T3CodeTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(T3CodeError, "Authorize this"):
                 await run_voice_task("检查测试", AsyncMock())
         self.assertEqual(self.calls, [])
+
+    async def test_rejected_token_is_reported_as_an_authorization_problem(self):
+        for method in ("initialize", "tools/list"):
+            with self.subTest(method=method):
+                self.reject_from = method
+                with self.assertRaises(T3AuthError):
+                    await asyncio.wait_for(check_connection(), 5)
+        for method in ("initialize", "tools/call"):
+            with self.subTest(method=method):
+                self.reject_from = method
+                with self.assertRaises(T3AuthError):
+                    await asyncio.wait_for(run_voice_task("检查测试", timeout=None), 5)
+                reply = await asyncio.wait_for(T3ConversationBackend.send("检查测试", wait_response=True), 5)
+                self.assertIn("请重新授权", reply)
+
+    def save_token(self, **fields):
+        path = Path(self.settings["auth_file"])
+        path.write_text(json.dumps({**json.loads(path.read_text()), **fields}))
+
+    async def test_expiry_reminder_is_added_once_a_day(self):
+        self.save_token(expires_at=time.time() + 2.5 * 86400)
+        done = {"runId": "run-1", "status": "completed", "output": {"summary": "测试通过"}}
+        self.next_wait = [done, done]
+        self.assertRegex(await run_voice_task("检查测试"), "^测试通过.*还有2天到期")
+        self.assertEqual(await run_voice_task("检查测试"), "测试通过")
+
+    async def test_expiry_reminder_only_shortly_before_expiry(self):
+        for days, expected in ((10, ""), (0.5, "一天内到期"), (-1, "")):
+            with self.subTest(days=days), patch.object(t3_code, "_last_expiry_notice", None):
+                self.save_token(expires_at=time.time() + days * 86400)
+                notice = t3_code.expiry_notice()
+                self.assertIn(expected, notice)
+                self.assertEqual(bool(notice), bool(expected))
+
+    async def test_expiry_is_read_from_tokens_saved_without_it(self):
+        self.assertIsNone(t3_code.seconds_until_expiry())  # opaque token
+        claims = json.dumps({"exp": (time.time() + 86400) * 1000}).encode()
+        self.save_token(access_token=urlsafe_b64encode(claims).decode().rstrip("=") + ".signature")
+        self.assertAlmostEqual(t3_code.seconds_until_expiry(), 86400, delta=5)
 
     async def test_deadline_does_not_submit_again(self):
         async def slow_playback():

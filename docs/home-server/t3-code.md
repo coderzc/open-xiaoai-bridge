@@ -50,6 +50,6 @@ bridge 按 MCP 地址、项目 ID 和工作区基准保存自动创建的线程�
 
 固定线程会沿用该线程所在的项目、工作区和权限设置。此模式只需要 MCP 地址和线程 ID。
 
-OAuth 凭据默认保存到 `~/.config/open-xiaoai-bridge/t3-code.json`。可用 `t3_code.auth_file` 指定文件路径。凭据到期或被撤销后，重新运行授权命令。容器部署时，在宿主机完成授权，把凭据文件以只读方式挂载到容器，并将容器内路径填入 `t3_code.auth_file`。凭据所在目录需要可写并持久化，以保存自动创建的线程。
+OAuth 凭据默认保存到 `~/.config/open-xiaoai-bridge/t3-code.json`。可用 `t3_code.auth_file` 指定文件路径。授权有效期 30 天，T3 Code 不提供自动续期。到期前三天，回复后面会附带语音提醒，每天最多一次，启动日志也会显示剩余天数。到期或被撤销后，语音会提示重新授权，此时重新运行第 2 步的授权命令即可。直接运行时不需要重启；容器只挂载单个凭据文件时，更换后要重启容器。容器部署时，在宿主机完成授权，把凭据文件以只读方式挂载到容器，并将容器内路径填入 `t3_code.auth_file`。凭据所在目录需要可写并持久化，以保存自动创建的线程。
 
 [T3 Code 外部 MCP 授权说明](https://github.com/pingdotgg/t3code/blob/main/docs/user/outside-agents.md)

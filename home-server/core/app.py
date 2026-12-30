@@ -463,21 +463,32 @@ class MainApp:
 
     async def _check_t3_connection(self):
         """Verify the T3 Code endpoint and credentials once at startup."""
-        from core.t3_code import check_connection, runtime_mode
+        from core.t3_code import (
+            EXPIRY_NOTICE_SECONDS, T3AuthError, check_connection, runtime_mode, seconds_until_expiry,
+        )
 
         mode = self.config.get_app_config("t3_code.input_mode", "local_asr")
         try:
             endpoint = await check_connection()
+        except T3AuthError as exc:
+            logger.warning(f"[T3 Code] {exc}; run `uv run python -m core.t3_code` to authorize again")
+            return
         except Exception as exc:
             logger.warning(
-                f"[T3 Code] Startup check failed ({type(exc).__name__}: {exc}); "
-                "run `uv run python -m core.t3_code` to authorize if needed"
+                f"[T3 Code] Startup check failed ({type(exc).__name__}: {exc})"
             )
             return
         logger.info(f"[T3 Code] Connected to {endpoint} (input_mode={mode}, runtime_mode={runtime_mode()})")
+        remaining = seconds_until_expiry()
+        if remaining is not None:
+            log = logger.warning if remaining <= EXPIRY_NOTICE_SECONDS else logger.info
+            log(
+                f"[T3 Code] Authorization expires in {remaining / 86400:.1f} days; "
+                "run `uv run python -m core.t3_code` to renew it"
+            )
 
     async def _run_t3_voice_task(self, prompt, speaker):
-        from core.t3_code import display_name, run_voice_task
+        from core.t3_code import T3AuthError, auth_failure_reply, display_name, run_voice_task
 
         accepted = False
 
@@ -499,6 +510,9 @@ class MainApp:
             reply = await run_voice_task(prompt, on_accepted, timeout=None)
         except TimeoutError:
             reply = f"等待{display_name()}超时，请打开{display_name()}查看任务状态。"
+        except T3AuthError as exc:
+            logger.error(f"[T3 Code] {exc}; run `uv run python -m core.t3_code` to authorize again")
+            reply = auth_failure_reply()
         except Exception as exc:
             logger.error(f"[T3 Code] Remote request failed: {type(exc).__name__}")
             reply = (

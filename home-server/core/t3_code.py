@@ -1,6 +1,7 @@
 """Direct T3 Code MCP connection for one-shot voice tasks."""
 
 import asyncio
+from base64 import urlsafe_b64decode
 from contextlib import asynccontextmanager
 from getpass import getpass
 import ipaddress
@@ -8,6 +9,7 @@ import json
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+import time
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
@@ -23,6 +25,10 @@ from core.utils.config_loader import ensure_config_module_loaded
 
 class T3CodeError(Exception):
     """An unusable T3 Code configuration or response."""
+
+
+class T3AuthError(T3CodeError):
+    """Authorization is missing, expired or revoked; only a new login helps."""
 
 
 _thread_creation_lock = asyncio.Lock()
@@ -110,13 +116,28 @@ def write_json(path, data):
 @asynccontextmanager
 async def connect(url, *, auth=None, token=None):
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    async with httpx.AsyncClient(
-        auth=auth, headers=headers, timeout=30, follow_redirects=False
-    ) as http:
-        async with streamable_http_client(url, http_client=http) as (read, write, _):
-            async with ClientSession(read, write) as session:
-                await session.initialize()
-                yield session
+    rejected = False
+
+    async def watch_status(response):
+        nonlocal rejected
+        # During login a 401 is the normal start of the OAuth flow
+        if token and response.status_code in (401, 403):
+            rejected = True
+
+    try:
+        async with httpx.AsyncClient(
+            auth=auth, headers=headers, timeout=30, follow_redirects=False,
+            event_hooks={"response": [watch_status]},
+        ) as http:
+            async with streamable_http_client(url, http_client=http) as (read, write, _):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+                    yield session
+    except Exception as exc:
+        # The MCP client reports a rejected token as a generic error
+        if rejected:
+            raise T3AuthError("T3 Code rejected the token (expired or revoked)") from exc
+        raise
 
 
 async def call_tool(session, name, arguments):
@@ -179,15 +200,58 @@ async def submit_voice_turn(session, arguments, *, url, fixed_thread_id, project
 _REQUIRED_TOOLS = {"t3_thread_launch", "t3_thread_send", "t3_thread_wait", "t3_thread_interrupt"}
 
 
-def load_token(url):
+def load_credentials(url):
     try:
         credentials = json.loads(token_path().read_text(encoding="utf-8"))
     except FileNotFoundError:
-        raise T3CodeError("Authorize this T3 Code endpoint first") from None
+        raise T3AuthError("Authorize this T3 Code endpoint first") from None
     token = credentials.get("access_token")
     if credentials.get("url") != url or not isinstance(token, str) or not token:
-        raise T3CodeError("Authorize this T3 Code endpoint first")
-    return token
+        raise T3AuthError("Authorize this T3 Code endpoint first")
+    return credentials
+
+
+def load_token(url):
+    return load_credentials(url)["access_token"]
+
+
+EXPIRY_NOTICE_SECONDS = 3 * 86400
+_last_expiry_notice = None
+
+
+def seconds_until_expiry():
+    """Remaining lifetime of the saved token, or None when it is unknown."""
+    credentials = load_credentials(mcp_url())
+    expires_at = credentials.get("expires_at")
+    if expires_at is None:
+        # Files saved before expires_at existed: T3 Code tokens start with base64url
+        # JSON claims, "exp" in milliseconds. Not a public format, so failure is fine.
+        try:
+            payload = credentials["access_token"].split(".")[0]
+            claims = json.loads(urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+            expires_at = claims["exp"] / 1000
+        except (ValueError, KeyError, TypeError):
+            return None
+    return expires_at - time.time()
+
+
+def expiry_notice():
+    """Spoken reminder shortly before the token expires, at most once a day."""
+    global _last_expiry_notice
+    remaining = seconds_until_expiry()
+    if remaining is None or not 0 < remaining <= EXPIRY_NOTICE_SECONDS:
+        return ""
+    now = time.monotonic()
+    if _last_expiry_notice is not None and now - _last_expiry_notice < 86400:
+        return ""
+    _last_expiry_notice = now
+    days = int(remaining // 86400)
+    left = f"还有{days}天到期" if days else "将在一天内到期"
+    return f"另外，{display_name()}的授权{left}，请重新授权。"
+
+
+def auth_failure_reply():
+    return f"{display_name()}的授权无效或已过期，请重新授权。"
 
 
 def require_target():
@@ -259,8 +323,8 @@ async def run_voice_task(prompt, on_accepted=None, *, timeout=300):
                     output = result.get("output")
                     summary = output.get("summary") if isinstance(output, dict) else None
                     if isinstance(summary, str) and summary.strip():
-                        return summary.strip()[:300]
-                    return f"{display_name()}任务已完成，请打开任务线程查看结果。"
+                        return summary.strip()[:300] + expiry_notice()
+                    return f"{display_name()}任务已完成，请打开任务线程查看结果。" + expiry_notice()
                 if status == "interrupted" and command != _latest_command:
                     return None
                 if not result.get("timedOut"):
@@ -335,7 +399,10 @@ async def login():
     if storage.tokens is None:
         raise T3CodeError("T3 Code did not issue an OAuth token")
     path = token_path()
-    write_json(path, {"url": url, "access_token": storage.tokens.access_token})
+    credentials = {"url": url, "access_token": storage.tokens.access_token}
+    if storage.tokens.expires_in is not None:
+        credentials["expires_at"] = int(time.time()) + storage.tokens.expires_in
+    write_json(path, credentials)
     print(f"授权已保存到 {path}。以下是 T3 Code 项目，可将对应 ID 填入 t3_code.project_id。")
     for project in projects:
         print(f"{project.get('id')}\t{project.get('name') or project.get('title') or ''}")
