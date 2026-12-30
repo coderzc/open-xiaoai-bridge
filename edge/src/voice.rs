@@ -141,30 +141,115 @@ async fn play_phrase(mut c: Config, target: Target, text: &str) {
         super::status::failure("小爱播报命令失败")
     }
 }
+const STARTUP_TEXT: &str = "小爱桥已启动";
+
+/// The firmware script exits with 1 even after successful playback. On LX06
+/// miplayer reports its own events on stderr, independently of mute_stat.
+fn startup_result(
+    stdout: &[u8],
+    stderr: &[u8],
+    success: bool,
+) -> Result<&'static str, &'static str> {
+    let events = String::from_utf8_lossy(stderr);
+    if events.contains("event(EndReached)") {
+        Ok("启动提示播报完成")
+    } else if events.contains("event(Playing)") || events.contains("notify PLAYER STARTED") {
+        // Do not repeat a phrase the user may already have heard.
+        Ok("启动提示已开始播放")
+    } else if events.contains("event(EncounteredError)") {
+        Err("启动提示播放失败")
+    } else if success
+        || stdout
+            .split(|b| *b == b'\n')
+            .any(|line| line.starts_with(b"/tmp/tts/"))
+    {
+        // Other firmware versions may omit player diagnostics.
+        Ok("启动提示已提交，无法确认播放结果")
+    } else {
+        Err("启动提示合成失败")
+    }
+}
+
+async fn startup_phrase(mut c: Config, first: bool) -> Result<&'static str, &'static str> {
+    let provider = c.settings.services.apply_playback(Target::Native);
+    if first && provider != Speech::Xiaoai {
+        if super::tts::play(&c, provider, STARTUP_TEXT).await.is_ok() {
+            return Ok("启动提示播报完成");
+        }
+        super::status::record("启动提示外部播报失败，回退到小爱");
+    }
+    let output = tokio::time::timeout(
+        Duration::from_secs(30),
+        Command::new("sh")
+            .args([SPEAK_SCRIPT, STARTUP_TEXT])
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .map_err(|_| "启动提示播报超时")?
+    .map_err(|_| "启动提示命令失败")?;
+    startup_result(&output.stdout, &output.stderr, output.status.success())
+}
+
+async fn speech_ready() -> bool {
+    matches!(tokio::time::timeout(Duration::from_secs(1),
+        Command::new("ubus").args(["list", "mibrain"]).kill_on_drop(true).output()
+    ).await, Ok(Ok(out)) if out.status.success() && out.stdout.split(|b| b.is_ascii_whitespace()).any(|name| name == b"mibrain"))
+}
+
 /// Say once that the bridge is up, when wake words can be used.
 pub async fn announce(state: Shared) {
-    // Only on a speaker: the phrase needs the firmware's voice.
     if !std::path::Path::new(SPEAK_SCRIPT).exists() {
         return;
     }
-    // After a boot the network and the speech services take a while.
-    for _ in 0..180 {
-        sleep(Duration::from_secs(1)).await;
+    let mut stop = super::user::STOP.subscribe();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(180);
+    let mut ready = 0;
+    let mut attempts = 0;
+    while tokio::time::Instant::now() < deadline {
+        tokio::select! {
+            _ = stop.changed() => return,
+            _ = sleep(Duration::from_secs(1)) => {}
+        }
         let c = state.lock().await.clone();
         if !c.settings.enabled || c.settings.kws.silent_start {
             return;
         }
         let info = super::kws::info();
         let listening = !c.settings.kws.enabled || info["status"] == "监听中";
-        // Turning barge-in on restarts the native speech process.
         let barge = info["barge"]["status"].as_str().unwrap_or_default();
-        let settled = !c.settings.kws.barge_in || !matches!(barge, "已关闭" | "正在启动");
-        if listening && settled && online() {
-            speak(c, Target::Native, "小爱桥已启动").await;
-            super::kws::cancel();
-            return;
+        let settled = !c.settings.kws.barge_in
+            || !matches!(barge, "已关闭" | "正在启动" | "正在恢复原生录音");
+        if !listening || !settled || !online() || !speech_ready().await {
+            ready = 0;
+            continue;
+        }
+        // The speech process reconnects to the cloud after barge-in restarts it.
+        ready += 1;
+        if ready < 4 {
+            continue;
+        }
+        ready = 0;
+        attempts += 1;
+        super::kws::mute(Duration::from_secs(60));
+        let result = tokio::select! {
+            _ = stop.changed() => { super::kws::cancel(); return; }
+            result = startup_phrase(c, attempts == 1) => result,
+        };
+        super::kws::cancel();
+        match result {
+            Ok(message) => {
+                super::status::record(message);
+                return;
+            }
+            Err(message) if attempts < 3 => super::status::record(format!("{message}，稍后重试")),
+            Err(message) => {
+                super::status::failure(message);
+                return;
+            }
         }
     }
+    super::status::failure("启动提示等待就绪超时");
 }
 /// Whether there is a default route.
 fn online() -> bool {
@@ -862,7 +947,23 @@ pub async fn listen(state: Shared) {
 
 #[cfg(test)]
 mod tests {
-    use super::{exit_phrase, is_echo};
+    use super::{exit_phrase, is_echo, startup_result};
+
+    #[test]
+    fn startup_checks_playback_instead_of_shell_exit_alone() {
+        assert!(startup_result(b"", b"", false).is_err());
+        assert!(startup_result(b"/tmp/tts/a.mp3", b"event(EncounteredError)", true).is_err());
+        assert_eq!(
+            startup_result(b"", b"event(Playing) is posted", false),
+            Ok("启动提示已开始播放")
+        );
+        assert_eq!(
+            startup_result(b"", b"event(EndReached) is posted", false),
+            Ok("启动提示播报完成")
+        );
+        assert!(startup_result(b"/tmp/tts/a.mp3\n", b"", false).is_ok());
+    }
+
     #[test]
     fn echo_is_part_of_the_reply() {
         assert!(is_echo("好的", "好的，收到了你的问题。"));
