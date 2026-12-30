@@ -1011,15 +1011,12 @@ async function watchUpdate(before){
  }
  watching=false;$('#startUpdate').disabled=$('#checkUpdate').disabled=false
 }
-let autoChecked=false
 async function loadUpdate(){
  try{
   const res=await fetch(updates,{cache:'no-store'})
   if(!res.ok)return
   const data=await res.json();showUpdate(data)
   if(data.state==='running')watchUpdate(data.version)
-  // Ask once per page whether a newer build exists.
-  if(!autoChecked){autoChecked=true;checkUpdate()}
  }catch{}
 }
 // The build name only; the commit time behind it is not for people.
@@ -1033,10 +1030,7 @@ async function checkUpdate(){
   if(!res.ok)throw Error(await res.text())
   const data=await res.json(),latest=shortVersion(data.latest)
   if(data.older)out.textContent='下载源上的版本 '+latest+' 比当前的旧，不会降级'
-  else if(data.available){
-   out.textContent='有新版本'+(latest?' '+latest:'')
-   if(confirm('发现新版本'+(latest?' '+latest:'')+'，现在升级？期间语音指令会中断几十秒，设置和密码会保留。'))startUpdate()
-  }
+  else if(data.available)out.textContent='有新版本'+(latest?' '+latest:'')+'，点「升级到最新版」安装'
   else out.textContent='已经是最新版本'
  }catch(e){out.textContent=e.message||'检查失败'}
  finally{$('#checkUpdate').disabled=false}
