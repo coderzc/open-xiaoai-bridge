@@ -11,6 +11,7 @@
 | [接入 Agent](edge/agents.md) | T3 Code、OpenClaw、OpenAI 兼容服务，以及欢迎语和等待时间 |
 | [语音合成](edge/tts.md) | 豆包、OpenAI 兼容语音、MLX-Audio |
 | [脚本](edge/scripts.md) | 用 JavaScript 控制设备、变量与密钥、运行限制 |
+| [让 AI 助手管理](edge/agent-skill.md) | 安装技能，让 Claude Code、Codex 等帮你改配置和排错 |
 | [HTTP 接口](edge/api.md) | 让其他程序控制音箱，或用程序修改设置 |
 | [安全](edge/security.md) | 数据存在哪、谁能访问、怎么启用 HTTPS |
 | [排错](edge/troubleshooting.md) | 按现象查原因 |
