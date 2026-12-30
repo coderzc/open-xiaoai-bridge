@@ -25,6 +25,11 @@ fn source() -> Option<String> {
 }
 
 fn main() {
+    // See src/clock.rs.
+    let cfg = |name| std::env::var(name).unwrap_or_default();
+    if cfg("CARGO_CFG_TARGET_ARCH") == "arm" && cfg("CARGO_CFG_TARGET_ENV") == "musl" {
+        println!("cargo:rustc-link-arg=--wrap=__clock_gettime64");
+    }
     // Without git, only the package version is known.
     let mut version = std::env::var("CARGO_PKG_VERSION").unwrap();
     if let Some(commit) = git(&["rev-parse", "--short=7", "HEAD"]) {

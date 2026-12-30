@@ -4,7 +4,6 @@ use super::{Config, Shared};
 use serde_json::{json, Value};
 use std::{
     io::SeekFrom,
-    os::unix::fs::MetadataExt,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         Mutex,
@@ -560,6 +559,19 @@ async fn native_reply(
     None
 }
 
+/// Changes when the path no longer leads to the open file. The kernel names a
+/// removed or renamed file differently.
+#[cfg(target_os = "linux")]
+fn identity(file: &fs::File, _path: &str) -> std::io::Result<std::path::PathBuf> {
+    use std::os::fd::AsRawFd;
+    std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
+}
+/// Development machines have no /proc.
+#[cfg(not(target_os = "linux"))]
+fn identity(_file: &fs::File, path: &str) -> std::io::Result<u64> {
+    use std::os::unix::fs::MetadataExt;
+    Ok(std::fs::metadata(path)?.ino())
+}
 pub async fn listen(state: Shared) {
     let path =
         std::env::var("XIAOAI_LOG").unwrap_or_else(|_| "/tmp/mico_aivs_lab/instruction.log".into());
@@ -573,11 +585,14 @@ pub async fn listen(state: Shared) {
             sleep(Duration::from_secs(1)).await;
             continue;
         };
-        let Ok(meta) = file.metadata().await else {
+        // No file status calls here: on the speaker's kernel each one is logged
+        // as unsupported, and this loop runs fifty times a second.
+        let (Ok(opened), Ok(end)) = (identity(&file, &path), file.seek(SeekFrom::End(0)).await)
+        else {
             sleep(Duration::from_secs(1)).await;
             continue;
         };
-        let mut offset = if initial { meta.len() } else { 0 };
+        let mut offset = if initial { end } else { 0 };
         initial = false;
         if file.seek(SeekFrom::Start(offset)).await.is_err() {
             return;
@@ -598,10 +613,14 @@ pub async fn listen(state: Shared) {
             };
             if n == 0 {
                 sleep(Duration::from_millis(20)).await;
-                let Ok(now) = fs::metadata(&path).await else {
+                // Replaced or truncated: open it again.
+                if identity(&file, &path).ok().as_ref() != Some(&opened) {
+                    break;
+                }
+                let Ok(end) = file.seek(SeekFrom::End(0)).await else {
                     break;
                 };
-                if now.ino() != meta.ino() || now.len() < offset {
+                if end < offset || file.seek(SeekFrom::Start(offset)).await.is_err() {
                     break;
                 }
                 continue;

@@ -14,6 +14,8 @@ mod asr;
 mod barge;
 mod catalog;
 mod claw;
+#[cfg(all(target_arch = "arm", target_env = "musl"))]
+mod clock;
 mod cue;
 mod fsmn;
 mod history;
