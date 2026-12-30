@@ -18,6 +18,9 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system
 h1{font-size:22px;line-height:1.3;margin:0;letter-spacing:.01em}h2{font-size:16px;margin:0}h3{font-size:13px;font-weight:600;color:var(--soft);margin:24px 0 2px}
 p{margin:4px 0 12px;color:var(--soft);font-size:14px}small{color:var(--soft);font-size:13px}
 code{font-size:13px;overflow-wrap:anywhere}
+#updateSource{flex:1;margin:0}
+#checkUpdate{min-height:46px}
+#updateStatus:not(:empty){margin-top:10px}
 #updateLog{font-size:12px;max-height:180px;overflow:auto;white-space:pre-wrap;margin:8px 0 0}
 output{display:block;color:var(--soft);font-size:14px;overflow-wrap:anywhere}
 .error{color:var(--bad)}
@@ -345,8 +348,8 @@ return data.message;</pre></dd>
 <h3>版本与升级</h3>
 <div class="card" id="upgrade">
 <p id="currentVersion"></p>
-<label>从哪里下载<select id="updateSource"><option value="auto">自动（推荐）</option><option value="gitee">Gitee（国内快）</option><option value="github">GitHub</option></select></label>
-<div class="itemButtons"><button type="button" id="checkUpdate" class="quiet">检查更新</button><button type="button" id="startUpdate" class="saveItem">升级到最新版</button></div>
+<div class="row"><select id="updateSource" aria-label="下载源"><option value="auto">自动（推荐）</option><option value="gitee">Gitee（国内快）</option><option value="github">GitHub</option></select>
+<button type="button" id="checkUpdate">检查更新</button></div>
 <output id="updateStatus" aria-live="polite"></output>
 <pre id="updateLog" hidden></pre>
 </div>
@@ -987,7 +990,7 @@ function showUpdate(data){
 let watching=false
 async function watchUpdate(before){
  if(watching)return
- watching=true;$('#startUpdate').disabled=$('#checkUpdate').disabled=true
+ watching=true;$('#updateSource').disabled=$('#checkUpdate').disabled=true
  const out=$('#updateStatus')
  for(let lost=0;;){
   await new Promise(done=>setTimeout(done,3000))
@@ -1009,7 +1012,7 @@ async function watchUpdate(before){
   else out.textContent='升级没有成功，原来的版本仍在使用'
   break
  }
- watching=false;$('#startUpdate').disabled=$('#checkUpdate').disabled=false
+ watching=false;$('#updateSource').disabled=$('#checkUpdate').disabled=false
 }
 async function loadUpdate(){
  try{
@@ -1022,33 +1025,29 @@ async function loadUpdate(){
 // The build name only; the commit time behind it is not for people.
 const shortVersion=v=>(v||'').split(' ')[0]
 async function checkUpdate(){
- if(watching)return
+ if(watching||$('#checkUpdate').disabled)return
  const out=$('#updateStatus')
- $('#checkUpdate').disabled=true;out.textContent='正在检查…'
+ $('#updateSource').disabled=$('#checkUpdate').disabled=true
+ out.textContent='正在检查…'
  try{
   const res=await updateRequest(updates+'/check')
   if(!res.ok)throw Error(await res.text())
   const data=await res.json(),latest=shortVersion(data.latest)
-  if(data.older)out.textContent='下载源上的版本 '+latest+' 比当前的旧，不会降级'
-  else if(data.available)out.textContent='有新版本'+(latest?' '+latest:'')+'，点「升级到最新版」安装'
-  else out.textContent='已经是最新版本'
+  if(watching)return
+  if(data.older){out.textContent='下载源上的版本 '+latest+' 比当前的旧，不会降级';return}
+  if(!data.available){out.textContent='已经是最新版本';return}
+  const found='发现新版本'+(latest?' '+latest:'')
+  out.textContent=found
+  if(!confirm(found+'，现在升级吗？期间语音指令会中断几十秒，设置和密码会保留。'))return
+  out.textContent='正在启动升级…'
+  const start=await updateRequest(updates)
+  if(!start.ok)throw Error((await start.text())||'无法开始升级')
+  out.textContent='已开始升级';watchUpdate(data.version)
  }catch(e){out.textContent=e.message||'检查失败'}
- finally{$('#checkUpdate').disabled=false}
-}
-async function startUpdate(){
- const out=$('#updateStatus')
- try{
-  const before=(await (await fetch(updates,{cache:'no-store'})).json()).version
-  const res=await updateRequest(updates)
-  if(!res.ok)throw Error(await res.text())
-  out.textContent='已开始升级';watchUpdate(before)
- }catch(e){out.textContent=e.message||'无法开始升级'}
+ finally{if(!watching)$('#updateSource').disabled=$('#checkUpdate').disabled=false}
 }
 $('#checkUpdate').onclick=checkUpdate
-$('#startUpdate').onclick=async()=>{
- if(!confirm('现在升级？期间语音指令会中断几十秒，设置和密码会保留。'))return
- startUpdate()
-}
+$('#updateSource').onchange=()=>{$('#updateStatus').textContent=''}
 $('#passwordForm').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#changePassword').click()}}
 $('#changePassword').onclick=async()=>{
  const out=$('#passwordStatus'),button=$('#changePassword')
