@@ -721,6 +721,11 @@ fi
         for name, seconds in [("t3",37),("claw",76)]:
             section("agents/"+name, dict(revision=config()["revision"], fields={name+"_timeout": seconds}))
         section("agents/openai",dict(revision=config()["revision"],fields={"history_turns":21}),422)
+        # Plain HTTP is for the local network only.
+        original = section("agents/openai")["fields"]["base_url"]
+        for url, code in [("http://8.8.8.8/v1",422),("http://example.org/v1",422),("https://user@example.org/v1",422),
+                          ("http://192.168.1.2:8642/v1",200),("http://100.64.1.2/v1",200),(original,200)]:
+            section("agents/openai",dict(revision=config()["revision"],fields={"base_url":url}),code)
         section("agents/openai",dict(revision=config()["revision"],fields={"history_turns":0}))
         before = section("agents/openai")
     restart = root / "restart"
