@@ -1,16 +1,18 @@
-# AGENTS.md
+# 家庭服务器版开发说明
+
+> 以下路径和命令都相对于 `home-server/`。
 
 > 小爱音箱与外部 AI 服务（小智 AI、OpenClaw）的桥接器。
 > 接管音箱音频输入输出，实现与第三方 AI 的对话。
 
 ## 系统架构
 
-详见 [README.md 系统架构](README.md#系统架构)（含 Mermaid 流程图和各模块工作流程）。
+详见[系统架构](../docs/design/home-server.md)（含 Mermaid 流程图和各模块工作流程）。
 
 ## 项目结构
 
 ```
-open-xiaoai-bridge/
+home-server/
 ├── main.py                        # 入口：解析环境变量，启动 MainApp
 ├── config.py                      # 用户配置（唤醒词、路由钩子、TTS、OpenClaw 等）
 ├── core/
