@@ -148,7 +148,7 @@ jobs:
           if gh release view edge-main >/dev/null 2>&1; then
             gh api -X PATCH "repos/$GH_REPO/git/refs/tags/edge-main" -f sha="$GITHUB_SHA" -F force=true
             gh release upload edge-main dist/* --clobber
-            gh release edit edge-main --notes "$notes" --prerelease
+            gh release edit edge-main --notes "$notes" --latest
           else
-            gh release create edge-main dist/* --target "$GITHUB_SHA" --title "内置版 main 最新构建" --notes "$notes" --prerelease
+            gh release create edge-main dist/* --target "$GITHUB_SHA" --title "内置版 main 最新构建" --notes "$notes" --latest
           fi
