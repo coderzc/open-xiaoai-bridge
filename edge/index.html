@@ -21,7 +21,9 @@ code{font-size:13px;overflow-wrap:anywhere}
 #updateSource{flex:1;margin:0}
 #checkUpdate{min-height:46px}
 #updateStatus:not(:empty){margin-top:10px}
-#updateLog{font-size:12px;max-height:180px;overflow:auto;white-space:pre-wrap;margin:8px 0 0}
+#updateHistory{padding:0;border-top:1px solid var(--line);border-radius:0}
+#updateHistory summary{min-height:40px;color:var(--soft);font-size:14px}
+#upgrade pre{font-size:12px;max-height:180px;overflow:auto;white-space:pre-wrap;margin:8px 0 0}
 output{display:block;color:var(--soft);font-size:14px;overflow-wrap:anywhere}
 .error{color:var(--bad)}
 
@@ -352,6 +354,7 @@ return data.message;</pre></dd>
 <button type="button" id="checkUpdate">检查更新</button></div>
 <output id="updateStatus" aria-live="polite"></output>
 <pre id="updateLog" hidden></pre>
+<details id="updateHistory" hidden><summary>上次升级记录</summary><pre id="previousUpdateLog"></pre></details>
 </div>
 <h3>最近发生了什么</h3>
 <div id="events"></div>
@@ -985,11 +988,18 @@ const updates='/api/v1/admin/update'
 function updateRequest(path){return fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source:$('#updateSource').value})})}
 function showUpdate(data){
  $('#currentVersion').textContent='当前版本 '+data.version
- const log=$('#updateLog');log.textContent=data.log.join('\n');log.hidden=data.state==='idle'||!data.log.length
+ const running=data.state==='running',log=data.log.join('\n')
+ const live=$('#updateLog'),history=$('#updateHistory')
+ live.hidden=!running||!log
+ live.textContent=running?log:''
+ history.hidden=running||data.state==='idle'||!log
+ history.open=false
+ $('#previousUpdateLog').textContent=history.hidden?'':log
 }
 let watching=false
 async function watchUpdate(before){
  if(watching)return
+ $('#updateHistory').hidden=true
  watching=true;$('#updateSource').disabled=$('#checkUpdate').disabled=true
  const out=$('#updateStatus')
  for(let lost=0;;){
@@ -1027,6 +1037,7 @@ const shortVersion=v=>(v||'').split(' ')[0]
 async function checkUpdate(){
  if(watching||$('#checkUpdate').disabled)return
  const out=$('#updateStatus')
+ $('#updateHistory').open=false
  $('#updateSource').disabled=$('#checkUpdate').disabled=true
  out.textContent='正在检查…'
  try{
