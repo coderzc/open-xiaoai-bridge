@@ -97,8 +97,14 @@ pub fn exit_phrase(text: &str, custom: &str) -> bool {
 }
 const SPEAK_SCRIPT: &str = "/usr/sbin/tts_play.sh";
 /// Speak a short phrase in the agent's voice and wait until it has played.
-async fn speak(mut c: Config, target: Target, text: &str) {
+async fn speak(c: Config, target: Target, text: &str) {
+    // Wake words are ignored while the speaker talks, so it cannot wake itself.
     super::kws::mute(Duration::from_secs(60));
+    play_phrase(c, target, text).await;
+    // Playback is over. Only the tail of the echo is left.
+    super::kws::mute(Duration::from_secs(1));
+}
+async fn play_phrase(mut c: Config, target: Target, text: &str) {
     let provider = c.settings.services.apply_playback(target);
     if provider != Speech::Xiaoai {
         match super::tts::play(&c, provider, text).await {
