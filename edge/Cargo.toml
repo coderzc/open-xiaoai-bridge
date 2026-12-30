@@ -1,0 +1,38 @@
+[workspace]
+
+[package]
+name = "xiaoai-edge"
+edition = "2021"
+version = "0.1.0"
+rust-version = "1.88"
+
+[dependencies]
+regex = { version = "1", default-features = false, features = ["std", "unicode"] }
+hyper = {version="1",features=["server","http1"]}
+hyper-util = {version="0.1",features=["service","tokio"]}
+tokio-rustls = {version="0.26", default-features=false, features=["ring","tls12"]}
+ring="0.17"
+base64="0.22"
+uuid={version="1",features=["v4"]}
+futures-util={version="0.3",features=["sink"]}
+tokio-tungstenite={version="0.26",features=["rustls-tls-webpki-roots"]}
+axum = { version = "0.7.9", default-features = false, features = ["http1","json","tokio","multipart","query"] }
+tokio = { version = "1", features = ["rt","macros","process","fs","io-util","time","sync","net"] }
+serde = {version="1",features=["derive"]}
+serde_json = "1"
+reqwest = {version="0.12",default-features=false,features=["rustls-tls","json"]}
+rquickjs = "0.11"
+
+[profile.release]
+opt-level = "s"
+strip = true
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[target.armv7-unknown-linux-musleabihf.dependencies]
+rquickjs = {version="0.11",features=["bindgen"]}
+
+[features]
+neon = []
+bundled-kws = []

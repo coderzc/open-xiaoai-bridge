@@ -1,0 +1,1527 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>小爱桥接 · 音箱设置</title>
+<link rel="stylesheet" href="/editor.css">
+<script defer src="/editor.js"></script>
+<style>
+:root{
+ --bg:#f1f3f8;--card:#fff;--ink:#131a2a;--soft:#687086;--faint:#98a0b3;--line:#e8eaf1;--field:#f4f5f9;
+ --blue:#3457f5;--blue-soft:#eaeefe;--ok:#0f9d7a;--bad:#d13652;--warn:#b76a06;
+ --xiaoai:#3457f5;--openai:#0f9d7a;--claw:#e4572e;--t3:#1c2233;--script:#7c55e0;
+ --tabs:64px;--radius:18px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+[hidden],.filtered{display:none!important}
+h1{font-size:22px;line-height:1.3;margin:0;letter-spacing:.01em}h2{font-size:16px;margin:0}h3{font-size:13px;font-weight:600;color:var(--soft);margin:24px 0 2px}
+p{margin:4px 0 12px;color:var(--soft);font-size:14px}small{color:var(--soft);font-size:13px}
+code{font-size:13px;overflow-wrap:anywhere}
+output{display:block;color:var(--soft);font-size:14px;overflow-wrap:anywhere}
+.error{color:var(--bad)}
+
+button,input,textarea,select{font:inherit;color:inherit}
+input,textarea,select{color:var(--ink)}
+button{min-height:40px;cursor:pointer;border:0;border-radius:12px;padding:0 16px;background:var(--blue);color:#fff;font-weight:600;white-space:nowrap}
+button:active:not(:disabled){transform:scale(.97)}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid #8ea2fb;outline-offset:2px}
+.quiet,.actions button,#test,#cancelVariable{background:var(--blue-soft);color:var(--blue)}
+.danger{background:#fdecef;color:var(--bad)}
+input:not([type=checkbox]):not([type=range]),select,#source{display:block;width:100%;min-width:0;min-height:46px;margin:6px 0 0;padding:10px 14px;background:var(--field);border:1.5px solid transparent;border-radius:12px;font-size:16px;font-weight:400}
+input:not([type=checkbox]):not([type=range]):focus,select:focus,#source:focus{outline:0;border-color:var(--blue);background-color:#fff}
+select{appearance:none;-webkit-appearance:none;padding-right:36px;text-overflow:ellipsis;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none'%3E%3Cpath d='M1 1.5 6 6.5l5-5' stroke='%23687086' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center}
+input::placeholder{color:var(--faint)}
+input[type=range]{width:100%;height:32px;accent-color:var(--blue)}
+/* Checkboxes are on/off switches. */
+input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:46px;height:28px;margin:0;border-radius:14px;background:#cfd3df;cursor:pointer;position:relative;vertical-align:middle;transition:background .2s}
+input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:left .2s}
+input[type=checkbox]:checked{background:var(--blue)}input[type=checkbox]:checked::after{left:21px}
+label{display:block;margin-top:16px;font-size:13px;font-weight:600;color:var(--soft)}
+
+main{max-width:1000px;margin:auto;padding:14px 14px calc(var(--tabs) + 110px + env(safe-area-inset-bottom))}
+
+/* The light ring: what the speaker is doing right now. */
+header{display:flex;align-items:center;gap:16px;padding:14px 6px 18px}
+#lamp{flex:none;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle,#fff 0 38%,#e3e6ee 40% 100%);box-shadow:inset 0 0 0 4px #c3c9d6,0 4px 14px #131a2a14;transition:box-shadow .4s}
+#lamp.on{box-shadow:inset 0 0 0 4px var(--blue),0 0 0 6px #3457f51c,0 0 22px #3457f555;animation:breathe 3.6s ease-in-out infinite}
+#lamp.bad{box-shadow:inset 0 0 0 4px var(--bad),0 0 0 6px #d1365220}
+@keyframes breathe{50%{box-shadow:inset 0 0 0 4px var(--blue),0 0 0 3px #3457f512,0 0 12px #3457f52e}}
+header b{display:block;font-size:13px;font-weight:600;color:var(--soft)}
+#state{display:block;font-size:18px;font-weight:700;line-height:1.35}
+
+/* Areas: a tab bar on phones, a side list on wide screens. */
+#areas{position:fixed;z-index:30;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:#fffffff0;backdrop-filter:blur(14px);border-top:1px solid var(--line)}
+#areas button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;padding:0;background:none;color:var(--faint);font-size:11px;font-weight:600;position:relative}
+#areas button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#areas button[aria-current=true]{color:var(--blue)}
+#areas button.pending::after{content:"";position:absolute;top:6px;left:calc(50% + 10px);width:8px;height:8px;border-radius:50%;background:#f0a020}
+
+form#form{min-width:0}fieldset{border:0;margin:0;padding:0;min-width:0}
+nav{display:flex;gap:4px;padding:4px;margin-bottom:14px;background:#e5e8f0;border-radius:14px}
+nav button{flex:1;min-height:36px;padding:0 8px;background:none;color:var(--soft);font-size:14px;border-radius:11px}
+nav button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 4px #131a2a1c}
+nav button.pending::after{content:"";display:inline-block;width:6px;height:6px;margin-left:5px;border-radius:50%;background:#f0a020;vertical-align:middle}
+
+.page>h1,.page>.row:first-child h1{padding-left:4px}
+.page>h1+p,.page>.row:first-child+p{padding-left:4px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.row>label{flex:1;min-width:0}
+.actions{display:flex;gap:8px}
+.group{margin-top:28px}
+.group>.row{padding:0 4px;margin-bottom:8px}
+.group>p{padding:0 4px}
+
+/* A rule: what you say on the left, who answers on the right. */
+#wakes,#relays,#commands{background:var(--card);border-radius:var(--radius);overflow:hidden}
+.rule+.rule{border-top:1px solid var(--line)}
+.flow{display:grid;grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr) 34px;align-items:center;gap:7px;padding:12px 8px 0 12px}
+.flow input.phrase{margin:0!important;font-weight:700!important;text-overflow:ellipsis;padding:10px 12px!important}
+.flow .arrow{color:var(--faint);font-size:17px;text-align:center}
+.flow select.dest{margin:0!important;font-weight:700!important;color:#fff!important;background-color:var(--script)!important;border-color:transparent!important;padding-left:12px!important;padding-right:30px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none'%3E%3Cpath d='M1 1.5 6 6.5l5-5' stroke='%23fff' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");background-position:right 11px center}
+.flow select.dest[data-to=openai]{background-color:var(--openai)!important}.flow select.dest[data-to=claw]{background-color:var(--claw)!important}
+.flow select.dest[data-to=t3]{background-color:var(--t3)!important}.flow select.dest[data-to=xiaoai]{background-color:var(--xiaoai)!important}
+select option,select optgroup{color:#131a2a;background:#fff}
+.moreBtn{min-height:40px;width:34px;padding:0;background:none;color:var(--faint);font-size:20px;letter-spacing:1px}
+.moreBtn[aria-expanded=true]{background:var(--field);color:var(--ink)}
+.note{padding:5px 14px 10px;color:var(--soft);font-size:12px}
+.rule.off .flow{opacity:.45}
+.ruleBody{margin:0 12px;padding:2px 0 14px;border-top:1px dashed var(--line)}
+.ruleBody .switch{margin-top:14px}.ruleBody .hint{margin-top:6px}
+.sentence{display:grid;gap:0 12px}
+.sentence label{margin-top:8px}
+.ruleMeta{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.ruleMeta small{flex-basis:100%}.ruleMeta small:empty{display:none}
+.ruleMeta button{min-height:36px;padding:0 13px;background:var(--field);color:var(--ink);font-size:13px}
+.ruleMeta button:last-child{margin-left:auto;background:#fdecef;color:var(--bad)}
+.hint{display:block;margin-top:8px}
+.empty{padding:22px 18px;color:var(--soft);font-size:14px}
+#filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+#filters input,#filters select{flex:1 1 140px;margin:0;background-color:#fff}
+
+details{margin-top:12px;padding:0 16px;background:var(--card);border-radius:var(--radius)}
+details[open]{padding-bottom:18px}
+summary{display:flex;align-items:center;gap:13px;min-height:56px;cursor:pointer;font-weight:600;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";flex:none;width:8px;height:8px;margin:0 4px 0 auto;border-right:2px solid var(--faint);border-bottom:2px solid var(--faint);transform:rotate(45deg);transition:transform .2s}
+details[open]>summary::after{transform:rotate(225deg)}
+details details{margin-top:18px;padding:0;border-radius:0;border-top:1px solid var(--line)}
+details details[open]{padding-bottom:0}
+details details>summary{min-height:48px;color:var(--blue);font-size:14px}
+
+/* Services carry the same colours as the rules that use them. */
+.catalog details[data-group]>summary{min-height:74px}
+.catalog details[data-group]>summary::before{content:"声";flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:#8b93a7;color:#fff;font-size:15px}
+.catalog details[data-group=t3]>summary::before{content:"T3";background:var(--t3)}
+.catalog details[data-group=claw]>summary::before{content:"龙";background:var(--claw)}
+.catalog details[data-group=openai]>summary::before{content:"AI";background:var(--openai)}
+.catalog details[data-group=reply-script]>summary::before{content:"脚";background:var(--script)}
+.catalog summary{flex-wrap:wrap;column-gap:13px;row-gap:0;align-content:center}
+.catalog summary small{font-weight:400;order:1;flex-basis:calc(100% - 80px);margin:-4px 0 0 55px}
+.catalog details[data-group]>summary{display:grid;grid-template-columns:42px 1fr auto;grid-auto-rows:min-content}
+.catalog details[data-group]>summary::before{grid-row:1/3}
+.catalog details[data-group]>summary small{grid-column:2;grid-row:2;margin:0}
+.catalog details[data-group]>summary::after{grid-column:3;grid-row:1/3;align-self:center}
+.catalog summary.pending small::after{content:" · 未保存";color:var(--warn)}
+.itemButtons{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.itemButtons .saveItem{flex:1}
+.itemButtons~output{margin-top:10px}
+.playback{display:grid;gap:0 12px}
+.playback small{display:block}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:4px;color:var(--ink);font-size:15px}
+.switch span small{display:block;margin-top:2px;font-weight:400}
+.switch input{order:2}
+.card{background:var(--card);border-radius:var(--radius);padding:14px 16px}
+.card label:first-child{margin-top:0}
+
+#try output:not(:empty){margin-top:12px;background:var(--blue-soft);color:var(--ink);border-radius:12px;padding:12px 14px;white-space:pre-wrap}
+#try .row{align-items:flex-end;flex-wrap:wrap}#try .row>*{flex:1 1 140px}
+
+#verdict{padding:20px;border-radius:var(--radius);background:linear-gradient(135deg,#e4f6f0,#f6fbf9)}
+#verdict.bad{background:linear-gradient(135deg,#fde7eb,#fff6f7)}
+#verdict p{margin:4px 0 0}
+#events{background:var(--card);border-radius:var(--radius);padding:4px 16px}
+#events div{display:grid;grid-template-columns:66px 1fr;gap:10px;padding:11px 0}
+#events div+div{border-top:1px solid var(--line)}
+#events small{font-variant-numeric:tabular-nums;padding-top:1px}
+#stats div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+#stats b{font-weight:600;text-align:right}
+
+#envPanel{background:var(--card);border-radius:var(--radius);padding:2px 16px}
+.envRow{display:grid;grid-template-columns:1fr auto auto;align-items:start;gap:6px 8px;padding:14px 0}
+.envRow+.envRow{border-top:1px solid var(--line)}
+.envRow code{align-self:center;font-weight:600;overflow-wrap:anywhere}
+.envRow>span{grid-row:2;grid-column:1/-1;color:var(--soft);font-size:14px;overflow-wrap:anywhere}
+.envRow details{background:none;border-radius:0;padding:0;margin:0}.envRow details[open]{padding:0}
+.envRow summary{min-height:32px;color:var(--blue);font-size:13px;font-weight:600}
+.envRow ul{margin:2px 0 0;padding-left:18px}
+.envRow button{min-height:36px;font-size:13px}
+#envRows .remove{background:none;color:var(--bad)}
+
+#editor{background:var(--card);border-radius:var(--radius);padding:16px}
+#editor>.row:first-child select{margin:0}
+#editor details{background:none;border-radius:0;padding:0;border-top:1px solid var(--line)}
+.function{background:#111c33;color:#8fe0d2;border-radius:14px;padding:12px 14px;margin:10px 0;font:13px/1.6 ui-monospace,Menlo,monospace}
+#source{background:#0c1528;color:#eef3ff;font:13px/1.7 ui-monospace,monospace;resize:vertical;tab-size:2}
+#source:focus{background:#0c1528}
+.function .CodeMirror{height:260px;margin:8px -6px;background:#0c1528;border-radius:10px;font:13px/1.65 ui-monospace,Menlo,monospace}
+.function .CodeMirror-gutters{background:#0c1528}.function .CodeMirror-linenumber{color:#66799c}
+.CodeMirror-hints{font:14px/1.6 ui-monospace,monospace;max-height:210px;z-index:50}
+.tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:20px 0 2px}.tools h3{margin:0 auto 0 0}
+#reference dt{font-weight:600;margin-top:10px}#reference dd{margin:3px 0;color:var(--soft);font-size:14px}
+#reference pre{overflow:auto;background:var(--field);padding:12px;border-radius:10px;font-size:13px}
+#result:not(:empty){margin-top:12px;padding:12px 14px;background:var(--blue-soft);color:var(--ink);border-radius:12px;white-space:pre-wrap}
+#overrides span{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:5px 0}
+#credentials .row{flex-wrap:wrap;background:var(--card);border-radius:var(--radius);padding:14px 16px;margin-top:12px}
+
+/* Only shows up when there is something to save or report. */
+footer{position:fixed;z-index:20;left:12px;right:12px;bottom:calc(var(--tabs) + 12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px;padding:10px 10px 10px 16px;background:var(--ink);color:#fff;border-radius:16px;box-shadow:0 10px 30px #131a2a45}
+footer.idle{display:none}
+footer output{flex:1;color:#fff;font-size:14px}footer output.error{color:#ff9aab}
+footer .quiet{background:#ffffff1f;color:#fff}
+
+dialog{border:0;border-radius:22px;padding:22px;width:min(440px,calc(100vw - 24px));color:inherit;box-shadow:0 24px 70px #131a2a50}
+dialog::backdrop{background:#131a2a80}
+#variableForm .actions{justify-content:flex-end;margin-top:20px}
+#variableForm .row label{display:flex;align-items:center;gap:8px;margin:0}
+#variableError:empty{display:none}
+
+@media(min-width:620px){
+ .sentence{grid-template-columns:1fr 1fr}
+ .playback{grid-template-columns:1fr 1fr 1fr}.playback small{grid-column:1/-1}
+ footer{left:50%;right:auto;width:560px;transform:translateX(-50%)}
+}
+@media(min-width:860px){
+ main{display:grid;grid-template-columns:184px minmax(0,1fr);column-gap:28px;align-items:start;padding:28px 28px 120px}
+ header{grid-column:1/-1;padding:0 0 24px}
+ #areas{position:sticky;top:20px;bottom:auto;grid-column:1;grid-template-columns:1fr;gap:4px;padding:0;background:none;border:0;backdrop-filter:none}
+ #areas button{flex-direction:row;justify-content:flex-start;gap:12px;min-height:48px;padding:0 16px;font-size:15px;color:var(--soft);border-radius:14px}
+ #areas button[aria-current=true]{background:var(--card);color:var(--blue);box-shadow:0 1px 3px #131a2a14}
+ #areas button.pending::after{position:static;margin-left:auto}
+ form#form{grid-column:2;max-width:720px}
+ nav{max-width:380px}
+ footer{bottom:20px;left:calc(50% + 40px)}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<main>
+<header><span id="lamp" aria-hidden="true"></span><div><b>小爱桥接</b><span id="state">正在连接音箱…</span></div></header>
+<div id="areas">
+<button type="button" data-area="talk" aria-current="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>语音指令</button>
+<button type="button" data-area="agent"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="8" width="15" height="12" rx="4"/><path d="M12 8V4.8"/><circle cx="12" cy="3.6" r="1.2"/><path d="M9 13v1M15 13v1M9.5 17h5M2 13v3M22 13v3"/></svg>Agent 提供方</button>
+<button type="button" data-area="voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4v-5Z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>TTS 服务</button>
+<button type="button" data-area="code"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 7-5 5 5 5M15 7l5 5-5 5"/></svg>脚本</button>
+<button type="button" data-area="device"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="4"/><circle cx="12" cy="14" r="3"/><path d="M12 7h.01"/></svg>设备</button>
+</div>
+<form id="form" novalidate><fieldset disabled>
+<nav aria-label="子页面">
+<button type="button" data-page="routes" data-area="talk" aria-pressed="true">指令</button>
+<button type="button" data-page="agents" data-area="agent" aria-pressed="false">Agent 提供方</button>
+<button type="button" data-page="tts" data-area="voice" aria-pressed="false">TTS 服务</button>
+<button type="button" data-page="scripts" data-area="code" aria-pressed="false">我的脚本</button>
+<button type="button" data-page="variables" data-area="code" aria-pressed="false">变量与密钥</button>
+<button type="button" data-page="health" data-area="device" aria-pressed="false">状态</button>
+<button type="button" data-page="access" data-area="device" aria-pressed="false">登录与令牌</button>
+</nav>
+
+<section class="page" id="routes">
+<div class="row"><h1>说什么，交给谁</h1><label style="display:flex;align-items:center;gap:8px;margin:0"><input type="checkbox" id="enabled">启用</label></div>
+<p id="summary" class="error"></p>
+<div id="filters"><input type="search" id="ruleSearch" placeholder="搜索指令" aria-label="搜索指令"><select id="ruleTarget" aria-label="按交给谁筛选"></select><small id="ruleCount"></small><button type="button" class="quiet" id="clearFilter">清除</button></div>
+
+<div class="group">
+<div class="row"><h2>直接喊唤醒词</h2><button class="quiet" type="button" id="addWake">添加唤醒词</button></div>
+<p>左边是你喊的词，右边是谁来回答。直接改就行。<span id="count"></span></p>
+<div id="wakes"></div>
+<details><summary>唤醒不灵或总误触发 <small id="wakeStatus"></small></summary>
+<label class="switch"><input id="listen" type="checkbox"><span>听自定义唤醒词</span></label>
+<label>灵敏程度<input type="range" id="threshold" min="0.05" max="0.95" step="0.01"></label>
+<p>往左更容易唤醒，往右更不容易误触发。当前 <span id="score"></span>。<span id="last"></span></p>
+<label>喊到唤醒词时<select id="mode"><option value="ask">唤醒并听我提问</option><option value="test">只记一次，用来测试</option></select></label>
+</details>
+</div>
+
+<div class="group">
+<div class="row"><h2>让小爱传话</h2><button type="button" class="quiet" id="addOnce">添加传话</button></div>
+<p>先喊「小爱同学」，用左边的话开头，后半句带给右边的 Agent。</p>
+<div id="relays"></div>
+</div>
+
+<div class="group">
+<div class="row"><h2>自定义指令</h2><button type="button" class="quiet" id="addText">添加指令</button></div>
+<p>先喊「小爱同学」，说的话对上左边，就交给右边；对不上的，小爱照常回答。</p>
+<div id="commands"></div>
+<div class="card" style="margin-top:12px"><label>小爱自己回答之后<select id="nativeMode"><option value="single">回答一次就结束</option><option value="continuous">回答完继续听</option></select></label></div>
+</div>
+
+<div class="group">
+<div class="row"><h2>插话打断</h2></div>
+<label class="switch card"><input id="bargeIn" type="checkbox"><span>播报时可以直接开口打断<small>实验功能，仅 LX06。只在连续对话里生效，附近的说话声也可能打断。<em id="bargeStatus" style="font-style:normal"></em></small></span></label>
+</div>
+
+<details id="try"><summary>试一句，看看会交给谁</summary>
+<p>只做匹配，不会真的执行或播报。</p>
+<select id="follow" aria-label="对话状态"><option value="">刚开始说</option><option value="current">按音箱现在的对话</option><option value="xiaoai">正在和小爱连续对话</option><option value="openai">正在和 OpenAI 连续对话</option><option value="claw">正在和 OpenClaw 连续对话</option><option value="t3">正在和 T3 Code 连续对话</option></select>
+<div class="row"><select id="trialWake" aria-label="先喊什么"></select><input id="trialText" aria-label="接着说什么" placeholder="接着说什么"><button type="button" id="match">试一下</button></div>
+<output id="matchResult" aria-live="polite"></output>
+</details>
+</section>
+
+<section class="page catalog" id="agents" hidden>
+<h1>Agent 提供方</h1><p>填好连接信息后，到「语音指令」里给它分配唤醒词或指令。</p>
+<details data-group="t3"><summary>T3 Code <span id="badge-t3" hidden></span></summary><div id="t3"></div></details>
+<details data-group="claw"><summary>OpenClaw <span id="badge-claw" hidden></span></summary><div id="claw"></div></details>
+<details id="defaultChat" data-group="openai"><summary>OpenAI 兼容问答 <span id="badge-openai" hidden></span></summary>
+<label>服务地址<input id="base_url" type="url" required placeholder="https://example.com/v1"></label>
+<label>模型名称<input id="model" required></label>
+<div id="chatToken"></div>
+</details>
+</section>
+
+<section class="page catalog" id="tts" hidden>
+<h1>TTS 服务</h1><p>用小爱原声不需要设置。想换别的声音，先填好下面的提供方。</p>
+<details data-group="general" open><summary>默认声音</summary><div id="defaultTts"></div><div id="speech"></div></details>
+<details data-group="reply-script"><summary>脚本播报的声音</summary><div id="scriptPlayback"></div></details>
+<h3>提供方</h3>
+<details data-group="doubao"><summary>豆包语音</summary><div id="doubao"></div></details>
+<details data-group="speech"><summary>OpenAI 语音</summary><div id="openaiSpeech"></div></details>
+<details data-group="mlx"><summary>MLX-Audio</summary><p>填运行它的那台电脑的局域网地址。</p><div id="mlx"></div></details>
+</section>
+
+<section class="page" id="scripts" hidden>
+<div class="row"><h1>我的脚本</h1><button type="button" class="quiet" id="addScript">新建脚本</button></div>
+<p>用几行代码控制家里的设备，再到「语音指令」里选它。</p>
+<div id="editor" hidden>
+<div class="row"><select id="scriptList" aria-label="选择脚本"></select><button type="button" id="deleteScript" class="danger">删除</button></div>
+<p id="scriptUsers"></p><div id="overrides" hidden></div>
+<label>名称<input id="scriptName" maxlength="32"></label>
+<div class="tools"><h3>代码</h3><button type="button" class="quiet" id="manageVariables">变量与密钥</button><button type="button" class="quiet" id="formatCode" disabled title="Shift + Alt + F">整理格式</button></div>
+<div class="function">function handle(text) {
+<textarea rows="7" aria-label="handle 函数体" spellcheck="false" id="source" placeholder="return text.trim();"></textarea>
+}</div>
+<p><code>text</code> 是你说的话。返回一段文字会播报出来，返回 <code>null</code> 不出声。</p>
+<details id="reference"><summary>能用哪些功能</summary>
+<dl>
+<dt>输入和返回值</dt><dd>text 是完整的识别原话，保留匹配到的关键词。返回非空字符串供播报，最多 300 字。返回 null 安静结束。不要重复声明 handle。</dd>
+<dt>环境变量</dt><dd>输入 env. 自动补全全局变量。变量只读，区分大小写，缺失时为 undefined。可用 Number(env.LIMIT) 转成数字。最多 32 个普通变量。</dd>
+<dt>脚本密钥</dt><dd>输入 secrets. 自动补全全局密钥名。可直接用于请求体，或在 GET 的第二个参数、POST 的第三个参数传入请求头对象。支持 Authorization 和 X- 开头的请求头。请使用可信 HTTPS 地址。</dd>
+<dd><pre>const data = http.get(env.API_URL, {
+  Authorization: "Bearer " + secrets.TOKEN
+});
+return data.message;</pre></dd>
+<dt>HTTP 请求</dt><dd>http.get(url) 和 http.post(url, data) 可以直接使用完整的 HTTP 或 HTTPS 地址，也可以从变量读取。配置 BASE_URL 后还可以用 / 开头的路径。只使用可信地址，不要把语音原文作为请求地址。响应按 JSON 解析，空响应返回 null，失败会抛出异常。</dd>
+<dd><pre>const data = http.get("http://192.168.1.100:8080/sensor");
+return Math.round(data.temperature) + "度";</pre>
+<pre>const data = http.post(env.API_URL, {room: env.ROOM});
+return data.message;</pre></dd>
+<dt>运行限制</dt><dd>音箱运行 QuickJS，支持同步代码。没有 npm、require、浏览器 DOM、fetch、文件系统或 Shell。每次最多 4 个请求，默认单次请求 3 秒，脚本总时限比单次请求多 1 秒。sleep(ms) 同步等待，取消或超出剩余时限返回 false，代码最多 16 KiB。</dd>
+<dt>快捷键</dt><dd>输入时自动补全，Ctrl + 空格重新打开建议，Shift + Alt + F 格式化，Esc 关闭建议。格式化不会运行或保存脚本。</dd>
+</dl></details>
+<details><summary>超时和出错提示</summary>
+<label>网络请求超时（秒）<input id="scriptTimeout" type="number" min="1" max="20" placeholder="默认 3 秒"></label>
+<label>出错时播报<input id="errorReply" maxlength="100" placeholder="留空则不播报"></label>
+</details>
+<h3>运行一次试试</h3>
+<p>会真的发送请求、操作设备，但不保存、不播报。</p>
+<div class="row"><input id="question" aria-label="假设你说了" placeholder="假设你说了…"><button type="button" id="test">运行</button></div>
+<output id="result" aria-live="polite"></output>
+</div>
+</section>
+
+<section class="page" id="variables" hidden>
+<div class="row"><h1>变量与密钥</h1><button type="button" id="addEnv" disabled>添加</button></div>
+<p>脚本和对话服务共用。脚本里写 <code>env.名称</code> 或 <code>secrets.名称</code> 读取。</p>
+<div id="envPanel"><div id="envRows"></div><output id="variableStatus" aria-live="polite"></output></div>
+<p style="margin-top:14px;padding:0 4px">密钥在音箱上明文保存，页面不再显示内容。只运行你信任的脚本。</p>
+<button type="button" class="quiet" id="toScripts">返回</button>
+</section>
+
+<section class="page" id="health" hidden>
+<div id="verdict" role="status"><div><h1 id="headline">正在检查…</h1><p id="doing"></p></div></div>
+<p class="error" id="lastFailure" style="margin-top:12px"></p>
+<h3>最近发生了什么</h3>
+<div id="events"></div>
+<details style="margin-top:24px"><summary>排查信息</summary><div id="stats"></div><p id="deviceVersion" style="margin-top:10px"></p></details>
+</section>
+
+<section class="page" id="access" hidden>
+<h1>登录密码</h1><p>改完后用新账号重新登录。</p>
+<p class="error" id="plainWarning" hidden>现在用的是 HTTP，密码和令牌会明文传输，别用和其他账号一样的密码。建议改用 HTTPS 页面管理。</p>
+<div class="card" id="passwordForm">
+<label>当前用户名<input id="currentUser" autocomplete="username" autocapitalize="off" value="admin"></label>
+<label>当前密码<input id="currentPassword" type="password" autocomplete="current-password"></label>
+<label>新用户名<input id="newUser" autocomplete="off" autocapitalize="off" placeholder="不改就留空"></label>
+<label>新密码<input id="newPassword" type="password" autocomplete="new-password" placeholder="至少 8 位"></label>
+<label>再输一次新密码<input id="repeatPassword" type="password" autocomplete="new-password"></label>
+<div class="itemButtons"><button type="button" id="changePassword" class="saveItem">修改密码</button></div>
+<output id="passwordStatus" aria-live="polite"></output>
+</div>
+<h1 style="margin-top:28px">接口令牌</h1><p>让其他程序控制音箱时使用。日常使用不需要。</p>
+<div id="credentials"></div><output id="accessStatus" aria-live="polite"></output>
+<details style="margin-top:20px"><summary>怎么调用</summary>
+<p>请求头带上 <code>Authorization: Bearer 令牌</code>。</p>
+<p><code>GET /api/v1/user/status</code> 查询播放状态。<br><code>POST /api/v1/user/tts</code> 发送 <code>{"provider":"xiaoai","text":"你好"}</code> 让音箱说话。</p>
+</details>
+</section>
+</fieldset>
+<footer class="idle"><output aria-live="polite">正在读取配置…</output><button disabled>保存</button><button type="button" id="discard" class="quiet" hidden>放弃修改</button></footer>
+</form>
+</main>
+<dialog id="tokenDialog" aria-labelledby="issuedTitle"><h2 id="issuedTitle"></h2>
+<p>仅显示这一次。请复制并妥善保管，丢失后需要轮换。</p><input id="issued" readonly autocomplete="off" aria-label="新令牌">
+<button type="button" id="hideToken">已复制，关闭</button></dialog>
+<dialog id="variableDialog" aria-labelledby="variableTitle">
+<form id="variableForm" novalidate>
+<div class="row"><h2 id="variableTitle">添加变量</h2><label><input type="checkbox" id="variableSecret"> 机密</label></div>
+<label>变量名<input id="variableName" maxlength="64" autocomplete="off" spellcheck="false" autofocus></label>
+<label>值<input id="variableValue" autocomplete="off" spellcheck="false"></label>
+<p id="variableHelp"></p>
+<p id="variableError" class="error" role="alert"></p>
+<div class="actions"><button type="button" class="quiet" id="cancelVariable">取消</button><button type="submit" id="confirmVariable">确认</button></div>
+</form>
+</dialog>
+<script>
+const $=s=>document.querySelector(s), fields=$('fieldset'), save=$('footer button'), path='/api/v1/admin/config'
+const speechNames={xiaoai:'小爱原生',openai:'OpenAI 兼容',mlx_audio:'MLX-Audio',doubao:'豆包'}
+const controls=new Map()
+function field(group,key,title,type='text'){
+ const label=document.createElement('label')
+ const select=typeof type==='object'
+ const input=document.createElement(select?'select':'input')
+ input.id='svc-'+key.replace('.','-')
+ if(select){for(const [value,name] of Object.entries(type)) input.add(new Option(name,value))}
+ else input.type=type
+ if(type==='checkbox')label.append(input,title)
+ else label.append(title,input)
+ $('#'+group).append(label)
+ controls.set(key,input)
+ return input
+}
+const tokenSelectors=new Map()
+const tokenNames={openai:'OpenAI 问答',t3:'T3 Code',claw:'OpenClaw',speech:'OpenAI 语音',mlx:'MLX-Audio',doubao:'豆包语音'}
+function tokenSelect(key,title,address,group=key){
+ const select=field(group,'token-'+key,title,{})
+ controls.delete('token-'+key)
+ const endpoint=key==='openai'?$('#base_url'):controls.get(address)
+ const entry={select,address,endpoint,chosen:'',saved:''}
+ tokenSelectors.set(key,entry)
+ select.onchange=()=>{entry.chosen=select.value}
+ endpoint.addEventListener('input',()=>{
+  if(entry.chosen&&entry.chosen!=='@private'){
+   entry.chosen='@choose'
+   refreshTokens()
+  }
+ })
+ const link=button('添加密钥','前往变量与密钥',()=>page('variables'))
+ link.className='quiet'
+ $('#'+group).append(link)
+}
+function refreshTokens(){
+ for(const entry of tokenSelectors.values()){
+  const {select,chosen,saved}=entry
+  select.replaceChildren(new Option('不使用密钥',''))
+  if(saved==='@private')select.add(new Option('用之前保存的密钥','@private'))
+  const names=globals?.secrets||[]
+  for(const name of names)select.add(new Option(name,name))
+  if(chosen==='@choose')select.add(new Option('地址或应用 ID 已修改，请重新选择','@choose'))
+  else if(chosen&&chosen!=='@private'&&!names.includes(chosen)){
+   select.add(new Option(chosen+(globals?'（已删除，请重新选择）':''),chosen))
+  }
+  select.value=chosen
+ }
+}
+function readReferences(only){
+ const refs={}
+ for(const [key,{chosen,saved,address,endpoint}] of tokenSelectors){
+  if(only&&only!==key)continue
+  if(chosen==='@choose')return null
+  if(chosen!=='@private'&&(chosen!==saved||chosen&&endpoint.value.trim()!==(key==='openai'?original:original.services)[address]))refs[key]=chosen
+ }
+ return refs
+}
+function more(parent,id,title='高级设置'){
+ const box=element('details'),inner=element('div')
+ inner.id=id;box.append(element('summary',title),inner);$('#'+parent).append(box)
+}
+tokenSelect('openai','API 密钥','base_url','chatToken')
+for(const key of ['openai','t3','claw']){
+ const host=key==='openai'?'chatToken':key
+ const connection=element('div');connection.id=key+'-extra';$('#'+host).append(connection)
+}
+const manner=(id,box)=>{
+ $('#'+box).append(element('h3','对话'))
+ for(const [key,title,hint] of [['greeting','欢迎语','喊唤醒词后先说，例如：龙虾来了'],['farewell','告别语','结束时说，留空就响提示音'],['exit_words','说这些词就结束','留空为：退出,停止,再见,结束对话,退下,下去吧']]){
+  const input=field(box,id+'.'+key,title)
+  input.placeholder=hint;input.maxLength=100
+ }
+ const wait=field(box,id+'.wait_secs','多久没说话就结束（秒）','number')
+ wait.placeholder='30';wait.min='7';wait.max='60';wait.step='1'
+}
+const defaultTts=field('defaultTts','tts','默认播报方式',speechNames)
+const defaultVoice=field('defaultTts','default_speaker','默认音色 ID（可选）')
+defaultTts.addEventListener('input',()=>{defaultVoice.value=''})
+field('t3-extra','mcp_url','T3 Code 地址（以 /mcp 结尾）')
+tokenSelect('t3','访问令牌','mcp_url','t3-extra')
+field('t3-extra','project_id','项目 ID')
+field('t3-extra','runtime_mode','它能自己做到什么程度',{'approval-required':'每次操作都问我','auto-accept-edits':'可以直接改文件',auto:'自动判断','full-access':'完全放行'})
+field('claw-extra','gateway','网关地址（ws:// 或 wss://）')
+tokenSelect('claw','网关令牌','gateway','claw-extra')
+manner('openai','chatToken');manner('t3','t3');manner('claw','claw')
+field('speech','speed','外部语速（0.5–2）','number').step='0.05'
+field('openaiSpeech','speech_url','语音服务地址')
+tokenSelect('speech','语音服务密钥','speech_url','openaiSpeech')
+field('openaiSpeech','speech_model','语音模型')
+field('openaiSpeech','voice','音色')
+field('mlx','mlx_url','MLX-Audio 地址')
+tokenSelect('mlx','服务密钥（可选）','mlx_url')
+field('mlx','mlx_model','模型')
+field('mlx','mlx_voice','音色（可选）')
+field('mlx','lang_code','语言代码')
+field('mlx','voice_design','声音设计模式，忽略音色','checkbox')
+field('mlx','instruct','声音描述')
+field('doubao','app_id','应用 ID')
+tokenSelect('doubao','Access Key','app_id')
+field('doubao','resource_id','资源 ID')
+field('doubao','speaker','音色 ID')
+const playbackGroups={openai:'chatToken',t3:'t3',claw:'claw',script:'scriptPlayback'}
+for(const [id,box] of Object.entries(playbackGroups)){
+ if(id!=='script')$('#'+box).append(element('h3','播报'))
+ const section=element('div')
+ section.id='playback-'+id;section.className='playback'
+ $('#'+box).append(section)
+ const provider=field(section.id,id+'.tts','用什么声音',{'':'跟默认一样',...speechNames})
+ const speaker=field(section.id,id+'.speaker','音色 ID')
+ const speed=field(section.id,id+'.speed','语速','number')
+ speed.min='0.5';speed.max='2';speed.step='any'
+ provider.addEventListener('input',()=>{speaker.value=''})
+ section.append(element('small'))
+}
+more('t3','t3-more')
+field('t3-more','thread_id','固定使用某个线程（线程 ID）')
+field('t3-more','worktree_base','新建工作树的基准分支')
+field('t3-more','rule_prompt','让它这样总结')
+more('claw','claw-more')
+field('claw-more','session_key','会话键')
+for(const key of ['t3','claw']){
+ const input=field(key+'-more',key+'_timeout','最长等回复多少秒','number')
+ input.required=true;input.min=5;input.max=1800
+}
+more('chatToken','chat-more')
+const historyTurns=field('chat-more','history_turns','记住最近几轮对话（0–20）','number')
+historyTurns.required=true;historyTurns.min=0;historyTurns.max=20;historyTurns.step=1
+$('#chat-more').insertAdjacentHTML('beforeend','<label>最长等回复多少秒<input id="timeout_secs" required type="number" min="3" max="120"></label>')
+$('#chat-more').append(element('p','连续对话的内容以明文存在音箱上，所有人共用。换地址、模型或密钥时会清空。'))
+const clearHistory=button('清空历史','清空 OpenAI 对话历史',async()=>{
+ if(!confirm('删除音箱上所有 OpenAI 历史对话？无法撤销。'))return
+ clearHistory.disabled=true
+ const result=$('#historyStatus')
+ try{
+  const response=await fetch('/api/v1/admin/agents/openai/history',{method:'DELETE'})
+  result.textContent=response.ok?'历史已清空':'清空失败，请检查权限和存储空间'
+ }catch{result.textContent='连接失败，请重试'}
+ finally{clearHistory.disabled=false}
+})
+clearHistory.className='danger'
+const historyStatus=element('span');historyStatus.id='historyStatus';historyStatus.setAttribute('role','status')
+$('#chat-more').append(clearHistory,historyStatus)
+function serviceValue(key,input){
+ if(!input.value&&(key.endsWith('.tts')||key.endsWith('.speed')||key.endsWith('.wait_secs')))return null
+ return input.type==='checkbox'?input.checked:input.type==='number'?input.valueAsNumber:input.value.trim()
+}
+function playbackInfo(s){
+ const defaults={xiaoai:'系统默认',openai:s.voice||'服务默认',mlx_audio:s.voice_design?'声音设计':s.mlx_voice||'服务默认',doubao:s.speaker||'服务默认'}
+ defaultVoice.parentElement.hidden=s.tts==='xiaoai'
+ defaultVoice.placeholder=defaults[s.tts]
+ const descriptions={}
+ for(const id of Object.keys(playbackGroups)){
+  const v=s[id],provider=v.tts||s.tts,native=provider==='xiaoai'
+  const inherited=(provider===s.tts&&s.default_speaker)||defaults[provider]
+  const speaker=controls.get(id+'.speaker'),speed=controls.get(id+'.speed')
+  speaker.parentElement.hidden=speed.parentElement.hidden=native
+  speaker.placeholder='留空使用 '+inherited
+  speed.placeholder='继承 '+(s.speed||1)+' 倍'
+  const info=native?'小爱原声':speechNames[provider]+'，'+(v.speaker||inherited)
+  $('#playback-'+id+' small').textContent=(!v.tts&&v.speaker?'换默认声音后，请检查这个音色 ID 还能不能用。':'')
+  descriptions[id]=info
+ }
+ return descriptions
+}
+function loadServices(s,keys,refs){
+ for(const [key,entry] of tokenSelectors){
+  entry.saved=entry.chosen=refs[key]||(keys.includes(key)?'@private':'')
+ }
+ refreshTokens()
+ for(const [key,input] of controls){
+  const value=key.split('.').reduce((obj,k)=>obj[k],s)
+  input[input.type==='checkbox'?'checked':'value']=value??''
+ }
+
+}
+function readServices(){
+ const s=JSON.parse(JSON.stringify(original.services))
+ for(const [key,input] of controls){
+  const [name,sub]=key.split('.')
+  const obj=sub?s[name]:s
+  obj[sub||name]=serviceValue(key,input)
+ }
+ return s
+}
+let version
+let quietTimer
+function saveBar(){
+ const footer=$('footer'),output=footer.querySelector('output')
+ const needed=changes.size||output.textContent||!original?.routing
+ footer.classList.toggle('idle',!needed)
+}
+function statusText(text,error=false){
+ clearTimeout(quietTimer)
+ if(text&&!error)quietTimer=setTimeout(()=>{const o=$('footer output');if(!changes.size&&o.textContent===text){o.textContent='';saveBar()}},2500)
+ queueMicrotask(saveBar)
+ const output=isCatalog(currentPage())&&original?.routing?groups.get(scope()).querySelector('output'):$('footer output')
+ output.textContent=text
+ output.className=error?'error':''
+}
+const healthy=['监听中','等待提问','播报保护中','已关闭']
+function problems(system,kws){
+ const list=[]
+ if(system?.aivs===false)list.push('小爱的语音识别没有运行')
+ if(system?.brain===false)list.push('小爱的播报功能没有运行')
+ if(kws.available&&!healthy.includes(kws.status)&&!kws.status.startsWith('正在'))list.push('自定义唤醒出错：'+kws.status)
+ if(!['已就绪','已关闭'].includes(kws.barge.status)&&!kws.barge.status.startsWith('正在'))list.push('插话打断用不了：'+kws.barge.status)
+ return list
+}
+const ago=s=>s<60?'刚刚':s<3600?Math.floor(s/60)+' 分钟前':Math.floor(s/3600)+' 小时前'
+function renderHealth(data){
+ const {system,enabled,revision,kws,events}=data,bad=problems(system,kws)
+ $('#verdict').className=bad.length?'bad':''
+ $('#headline').textContent=bad.length?'有问题需要看一下':enabled?'一切正常':'语音接管已停用'
+ $('#doing').textContent=bad.length?bad.join('；')
+  :data.activity?'正在处理：'+data.activity
+  :data.follow_up?'正在等你继续对 '+labelFor(data.follow_up)+' 说话'
+  :kws.status==='监听中'?'正在等你喊唤醒词':'正在等你说「小爱同学」'
+ $('#lastFailure').textContent=data.last_error?'最近一次出错：'+data.last_error.message+'（'+ago(data.last_error.age)+'）':''
+ $('#deviceVersion').textContent='版本 '+data.version+' · 配置第 '+revision+' 版'
+ const process=v=>v==null?'未知':v?'运行中':'未运行'
+ const stats=$('#stats');stats.replaceChildren()
+ for(const [label,value] of [['小爱识别进程',process(system?.aivs)],['小爱播报进程',process(system?.brain)],['自定义唤醒',kws.status],['插话打断',kws.barge.status],['麦克风',kws.audio_recent?'有声音数据':'暂无数据'],['可用内存',system?.available_kib!=null?(system.available_kib/1024).toFixed(1)+' MiB':'未知']]){
+  const cell=element('div');cell.append(element('span',label),element('b',value))
+  stats.append(cell)
+ }
+ const log=$('#events');log.replaceChildren()
+ for(const e of events){
+  const row=element('div'),date=new Date(e.at)
+  row.append(element('small',date.toLocaleTimeString('zh-CN',{hour12:false})),element('span',e.message))
+  log.append(row)
+ }
+ if(!events.length)log.append(element('p','重启后还没有发生过什么。'))
+}
+async function refresh(){
+ try{
+  const health=!$('#health').hidden
+  const r=await fetch(health?'/api/v1/admin/status':'/api/v1/admin/kws',{cache:'no-store'})
+  if(!r.ok)throw Error()
+  const data=await r.json(),s=health?data.kws:data
+  if(health)renderHealth(data)
+  if(!$('#routes').hidden&&routing){
+   const events=await fetch('/api/v1/admin/events',{cache:'no-store'})
+   if(events.ok){hits=(await events.json()).hits;ruleSummary()}
+  }
+  const listening=s.status==='监听中'||s.status==='等待提问'||s.status==='播报保护中'
+  const bad=problems(null,s)
+  $('#lamp').className=bad.length?'bad':listening?'on':''
+  $('#state').textContent=bad.length?bad[0]:s.status==='等待提问'?'正在听你提问':listening?'正在等你喊唤醒词':s.status==='已关闭'?'自定义唤醒已关闭':s.available?s.status:'音箱已连接'
+  $('#bargeStatus').textContent=s.barge.status==='已关闭'?'':'现在：'+s.barge.status+'。'
+  $('#count').textContent=s.count?'开机后听到过 '+s.count+' 次。':''
+  $('#last').textContent=s.last?'上次听到「'+s.last.word+'」，'+ago(s.last.seconds_ago)+'。':''
+ }catch{$('#state').textContent='连不上音箱';$('#lamp').className='bad';$('#headline').textContent='连不上音箱';$('#doing').textContent='请确认音箱已开机并在同一网络';$('#verdict').className='bad';$('#stats').replaceChildren();$('#lastFailure').textContent='';$('#events').replaceChildren()}
+ finally{setTimeout(refresh,1500)}
+}
+refresh()
+let original,routing,active=0,serial=0
+const names={openai:'OpenAI 问答',t3:'T3 Code',claw:'OpenClaw'}
+const labelFor=t=>t==='xiaoai'?'小爱原生':names[t]||'脚本 · '+t.slice(7)
+const all=selector=>[...document.querySelectorAll(selector)]
+let codeEditor
+function refreshEditor(){
+ if($('#scripts').hidden||$('#editor').hidden)return
+ if(!codeEditor && window.createScriptEditor)codeEditor=window.createScriptEditor($('#source'))
+ codeEditor?.refresh()
+}
+window.addEventListener('load',refreshEditor)
+function page(id){
+ for(const el of all('.page'))el.hidden=el.id!==id
+ $('footer').hidden=id==='variables'||id==='health'||id==='access'
+ if(id==='access')access()
+ if(id==='health')fetch('/api/v1/admin/status',{cache:'no-store'}).then(r=>r.json()).then(renderHealth).catch(()=>{})
+ if(id==='variables'){
+  const from=currentPage(),back=isCatalog(from)?from:'scripts'
+  $('#toScripts').textContent='返回'+$('nav [data-page="'+back+'"]').textContent
+  $('#toScripts').hidden=!isCatalog(from)
+  $('#toScripts').onclick=()=>page(back)
+  loadVariables()
+ }
+ if(id==='scripts'){scriptUsers();refreshEditor()}
+ for(const b of all('nav button'))b.setAttribute('aria-pressed',b.dataset.page===id)
+ showArea(id)
+ window.scrollTo(0,0)
+ history.replaceState(null,'','#/'+id)
+ markers();if(!isCatalog(id)||!original.routing)statusText(changes.has(scope())?'有未保存的更改':changes.size?'其他页面有未保存的修改':'')
+}
+for(const b of all('nav button')) b.onclick=()=>page(b.dataset.page)
+function showArea(id){
+ const area=$('nav [data-page="'+id+'"]').dataset.area
+ for(const b of all('#areas button'))b.setAttribute('aria-current',String(b.dataset.area===area))
+ for(const b of all('nav button'))b.hidden=b.dataset.area!==area
+ $('nav').hidden=all('nav button').filter(b=>!b.hidden).length<2
+}
+for(const b of all('#areas button'))b.onclick=()=>page($('nav [data-area="'+b.dataset.area+'"]').dataset.page)
+showArea('routes')
+function upgrade(s){
+ if(s.routing)return s.routing
+ const rules=[],scripts=[],svc=s.services
+ if(s.script.enabled||s.script.source||s.script.origin)scripts.push({name:'原有脚本',script:{...s.script,enabled:true}})
+ const standard=s.script.enabled?'script:原有脚本':'openai'
+ for(const keyword of s.kws.words){
+  const target=['t3','claw'].find(k=>svc[k].enabled&&svc[k].wake===keyword.split('=')[0])||standard
+  rules.push({trigger:'wake',keyword,target})
+ }
+ for(const k of ['t3','claw'])if(svc[k].enabled)rules.push({trigger:'once',keyword:svc[k].prefix,target:k})
+ rules.push({trigger:'prefix',keyword:s.prefix,target:standard})
+ return {rules,scripts}
+}
+let ruleRows=[],hits=[]
+const follow=$('#follow'),search=$('#ruleSearch'),filter=$('#ruleTarget')
+function filterRules(){
+ $('#filters').hidden=routing.rules.length<9
+ const q=search.value.trim().toLowerCase(),target=filter.value
+ let shown=0
+ for(const {rule,row,extra} of ruleRows){
+  const visible=(!target||rule.target===target)&&(rule.keyword+' '+labelFor(rule.target)).toLowerCase().includes(q)
+  row.hidden=!visible
+  if(extra)extra.classList.toggle('filtered',!visible)
+  if(visible)shown++
+ }
+ $('#ruleCount').textContent=shown+' / '+routing.rules.length
+}
+function resetFilter(){search.value='';filter.value='';filterRules()}
+search.oninput=filterRules;filter.onchange=filterRules
+search.onkeydown=e=>{if(e.key==='Enter')e.preventDefault()}
+$('#clearFilter').onclick=resetFilter
+function ruleActions(rule,row){
+ const extra=null
+ const meta=element('div'),stat=element('small'),warning=element('small')
+ meta.className='ruleMeta'
+ const toggle=button(rule.disabled?'启用':'停用',rule.disabled?'启用规则':'停用规则',()=>{
+  rule.disabled=!rule.disabled
+  if(rule.trigger==='wake'){
+   if(!rule.disabled&&!routing.rules.some(r=>r!==rule&&!r.disabled&&r.trigger==='wake'))$('#listen').checked=true
+   if(!routing.rules.some(r=>!r.disabled&&r.trigger==='wake'))$('#listen').checked=false
+  }
+  draw();dirty()
+ })
+ toggle.setAttribute('aria-pressed',String(!rule.disabled))
+ const copy=button('复制','复制规则',()=>{
+  if(routing.rules.length>=48){statusText('最多配置 48 条规则',true);return}
+  const clone={...rule,disabled:true}
+  routing.rules.splice(routing.rules.indexOf(rule)+1,0,clone)
+  openRules.add(clone)
+  resetFilter();draw();dirty()
+  ruleRows.find(x=>x.rule===clone).row.querySelector('input.phrase').select()
+  statusText('副本已停用，修改匹配内容后可启用')
+ })
+ warning.className='error'
+ meta.append(stat,warning,copy,toggle)
+ row.append(meta)
+ ruleRows.push({rule,row,extra,stat,warning})
+}
+function ruleSummary(){
+ for(const {rule:r,stat,warning} of ruleRows){
+  const found=hits.find(({rule:h})=>h.keyword===r.keyword&&h.trigger===r.trigger&&h.target===r.target&&!!h.continuous===!!r.continuous)
+  stat.textContent=r.disabled?'已停用':found?'用过 '+found.count+' 次，上次 '+new Date(found.at).toLocaleTimeString('zh-CN',{hour12:false,hour:'2-digit',minute:'2-digit'}):''
+  warning.textContent=''
+  if(r.disabled||!r.keyword)continue
+  const prior=routing.rules.slice(0,routing.rules.indexOf(r)).find(p=>{
+   if(p.disabled||!p.keyword)return false
+   if(p.trigger===r.trigger&&p.keyword===r.keyword)return true
+   if(['wake','once','regex'].includes(r.trigger))return false
+   return p.trigger==='contains'&&r.keyword.includes(p.keyword)||p.trigger==='prefix'&&['exact','prefix'].includes(r.trigger)&&r.keyword.startsWith(p.keyword)
+  })
+  const once=['prefix','exact'].includes(r.trigger)&&routing.rules.find(p=>!p.disabled&&p.trigger==='once'&&p.keyword&&r.keyword.startsWith(p.keyword))
+  if(once||prior)warning.textContent='可能被「'+(once||prior).keyword+'」优先匹配'
+ }
+}
+function scriptUsers(){
+ const item=routing.scripts[active]
+ if(!item)return
+ const refs=routing.rules.filter(r=>r.target==='script:'+item.name)
+ $('#scriptUsers').textContent=refs.length?'用到它的指令：'+refs.map(r=>r.keyword+(r.disabled?'（停用）':'')).join('、'):'还没有指令用它'
+}
+function updateTargets(){
+ scriptUsers()
+ const previous=filter.value
+ filter.replaceChildren(new Option('全部',''))
+ for(const t of new Set(routing.rules.map(r=>r.target)))filter.add(new Option(labelFor(t),t))
+ filter.value=[...filter.options].some(o=>o.value===previous)?previous:''
+ filterRules();ruleSummary()
+}
+follow.onchange=()=>{
+ $('#trialWake').disabled=!!follow.value
+ if(follow.value)$('#trialWake').value=''
+ serial++;$('#matchResult').textContent=''
+}
+
+function updateInfo(){
+ updateTargets()
+ const on=$('#enabled').checked, listening=$('#listen').checked,test=$('#mode').value==='test'
+ $('#summary').textContent=!on?'已停用，所有话都由小爱处理。':!listening&&routing.rules.some(r=>!r.disabled&&r.trigger==='wake')?'自定义唤醒已关闭，唤醒词不会响应。':test&&listening?'唤醒词处于测试状态，喊了不会回应。':''
+ $('#wakeStatus').textContent=!listening?'已关闭':test?'测试中':''
+ $('#score').textContent=$('#threshold').valueAsNumber.toFixed(2)
+ const select=$('#trialWake'),prev=select.value
+ select.replaceChildren(new Option('小爱同学',''))
+ for(const r of routing.rules.filter(r=>!r.disabled&&r.trigger==='wake')){
+  const w=r.keyword.split('=')[0]
+  if(w)select.add(new Option(w,w))
+ }
+ if([...select.options].some(o=>o.value===prev))select.value=prev
+ const savedRules=upgrade(original).rules
+ for(const k of ['openai','t3','claw']){
+  const bound=rules=>rules.some(r=>!r.disabled&&r.target===k)
+  const saved=bound(savedRules),draft=bound(routing.rules)
+  $('#badge-'+k).textContent=draft?(saved?'已绑定':'待保存规则'):(saved?'待解除绑定':'未绑定')
+ }
+ serial++;$('#matchResult').textContent=''
+}
+
+function element(tag,text){const e=document.createElement(tag);if(text)e.textContent=text;return e}
+function button(text,title,fn){
+ const b=element('button',text);b.type='button';b.title=title;b.setAttribute('aria-label',title);b.onclick=fn;return b
+}
+function openTarget(t){
+ if(t==='xiaoai'){statusText('小爱直接处理整句原话，无需额外配置');return}
+ if(t.startsWith('script:')){active=routing.scripts.findIndex(s=>s.name===t.slice(7));edit();page('scripts')}
+ else{
+  page('agents');activateService(t)
+  const el=t==='openai'?$('#defaultChat'):$('#'+t).closest('details[data-group]')
+  el.open=true;el.querySelector('summary').focus()
+ }
+}
+function turns(rule,changed){
+ if(rule.target.startsWith('script:')){
+  delete rule.continuous
+  const note=element('span','')
+  note.className='turns'
+  return note
+ }
+ const select=element('select')
+ select.className='turns';select.setAttribute('aria-label','回答后是否继续听')
+ select.add(new Option('回答一次就结束','single'));select.add(new Option('回答完继续听','continuous'))
+ select.value=rule.continuous?'continuous':'single'
+ select.onchange=()=>{rule.continuous=select.value==='continuous';changed?.();dirty()}
+ return select
+}
+$('#nativeMode').onchange=()=>{routing.native_continuous=$('#nativeMode').value==='continuous';dirty()}
+const openRules=new WeakSet()
+function addOnce(){
+ resetFilter()
+ const used=routing.rules.filter(r=>['once','prefix'].includes(r.trigger)).map(r=>r.keyword)
+ const [keyword,target]=[['让龙虾','claw'],['让小白','t3'],['问小黑','openai']].find(([word])=>!used.includes(word))||['','openai']
+ const added={trigger:'once',keyword,target}
+ routing.rules.push(added);openRules.add(added)
+ draw();dirty();all('#relays input.phrase').at(-1).select()
+}
+$('#addOnce').onclick=addOnce
+function labelled(title,control){const l=element('label',title);l.append(control);return l}
+function toggle(title,checked,changed){
+ const label=element('label'),text=element('span',title),input=element('input')
+ label.className='switch';input.type='checkbox';input.checked=checked
+ input.onchange=()=>changed(input.checked)
+ label.append(text,input)
+ return label
+}
+function ruleRow(rule,list,i){
+ const wake=rule.trigger==='wake'
+ const row=element('div'),flow=element('div'),note=element('div'),body=element('div'),word=element('input'),dest=element('select')
+ row.className='rule';flow.className='flow';note.className='note';body.className='ruleBody';word.className='phrase';dest.className='dest'
+ const arrow=element('span','→');arrow.className='arrow';arrow.setAttribute('aria-hidden','true')
+ const more=element('button','⋯');more.type='button';more.className='moreBtn';more.setAttribute('aria-label','更多设置')
+ const relay=rule.trigger==='once',agent=()=>!!names[rule.target]
+ let example,follow,settings
+ const describe=()=>{
+  dest.dataset.to=rule.target.startsWith('script:')?'script':rule.target
+  const parts=[]
+  if(rule.disabled)parts.push('已停用')
+  if(!wake)parts.push({once:'后半句传过去',prefix:'开头说到时',contains:'话里带着它时',exact:'整句一字不差时',regex:'符合正则时'}[rule.trigger])
+  if(rule.continuous&&!rule.target.startsWith('script:'))parts.push('回答完继续听')
+  note.textContent=parts.join('，')
+  note.hidden=!parts.length||!body.hidden
+  if(follow)follow.hidden=rule.target.startsWith('script:')
+  if(settings){settings.hidden=rule.target==='xiaoai';settings.textContent=agent()?'设置 '+names[rule.target]:'编辑这个脚本'}
+  if(example){
+   const said=rule.keyword||'让龙虾'
+   example.textContent='说「'+said+'，今天有什么安排」，'+labelFor(rule.target)+' 收到的是「今天有什么安排」。只说「'+said+'」不会触发。'
+  }
+ }
+ const show=open=>{body.hidden=!open;more.setAttribute('aria-expanded',String(open));open?openRules.add(rule):openRules.delete(rule);describe()}
+ more.onclick=()=>show(body.hidden)
+ word.value=rule.keyword;word.spellcheck=false
+ word.oninput=()=>{rule.keyword=word.value.trim();describe()}
+ if(wake){word.placeholder='唤醒词';word.setAttribute('aria-label','唤醒词')}
+ else if(relay){
+  word.placeholder='让龙虾';word.setAttribute('aria-label','传话的开头')
+  example=element('small');example.className='hint'
+  body.append(example)
+ }else{
+  word.placeholder=rule.trigger==='regex'?'^(打开|关闭).*灯$':'要说的话'
+  word.setAttribute('aria-label',rule.trigger==='regex'?'正则表达式':'要说的话')
+  const mode=element('select');mode.setAttribute('aria-label','怎样算说到了')
+  for(const [k,v] of Object.entries({contains:'话里带着它',prefix:'开头就是它',exact:'整句一字不差',regex:'正则表达式（高级）'}))mode.add(new Option(v,k))
+  mode.value=rule.trigger
+  mode.onchange=()=>{rule.trigger=mode.value;openRules.add(rule);draw();dirty()}
+  body.append(labelled('怎样算说到了',mode))
+  if(rule.trigger==='regex'){const hint=element('small','例如 ^(打开|关闭)(客厅|卧室)灯$，不用写两侧的斜杠。');hint.className='hint';body.append(hint)}
+ }
+ dest.setAttribute('aria-label','交给谁')
+ if(!relay)dest.add(new Option('小爱','xiaoai'))
+ for(const [k,v] of Object.entries(names))dest.add(new Option(v,k))
+ if(!relay){
+  const group=document.createElement('optgroup');group.label='脚本'
+  for(const s of routing.scripts)group.append(new Option(s.name,'script:'+s.name))
+  group.append(new Option('新建脚本…','new'))
+  dest.append(group)
+ }
+ dest.value=rule.target
+ dest.onchange=()=>{
+  if(dest.value==='new'){addScript(rule);return}
+  rule.target=dest.value
+  if(rule.target.startsWith('script:'))delete rule.continuous
+  describe();dirty()
+ }
+ follow=toggle('回答完继续听，可以接着问',!!rule.continuous,on=>{rule.continuous=on;describe();dirty()})
+ body.append(follow)
+ flow.append(word,arrow,dest,more)
+ row.append(flow,note,body)
+ ruleActions(rule,body)
+ ruleRows.at(-1).row=row
+ row.classList.toggle('off',!!rule.disabled)
+ const meta=body.querySelector('.ruleMeta'),extra=[]
+ if(!wake&&rule.trigger!=='once')for(const step of [-1,1]){
+  const other=list[i+step]
+  const move=button(step<0?'上移':'下移',step<0?'上移规则':'下移规则',()=>{
+   const rs=routing.rules,a=rs.indexOf(rule),b=rs.indexOf(other)
+   rs[a]=other;rs[b]=rule;openRules.add(rule);draw();dirty()
+  })
+  move.disabled=!other;extra.push(move)
+ }
+ settings=button('','配置目标',()=>openTarget(rule.target))
+ extra.push(settings,button('删除','删除规则',()=>{
+  routing.rules.splice(routing.rules.indexOf(rule),1)
+  if(wake&&!routing.rules.some(r=>!r.disabled&&r.trigger==='wake'))$('#listen').checked=false
+  draw();dirty()
+ }))
+ meta.append(...extra)
+ show(openRules.has(rule))
+ return row
+}
+function draw(){
+ ruleRows=[]
+ const kinds=[
+  ['#wakes',r=>r.trigger==='wake','还没有唤醒词。添加一个，比如「你好龙虾」，再选交给谁。'],
+  ['#relays',r=>r.trigger==='once','还没有传话。添加「让龙虾」，说「让龙虾，查一下天气」就把后半句交给 OpenClaw。'],
+  ['#commands',r=>r.trigger!=='once'&&r.trigger!=='wake','还没有指令。添加一条，比如话里带「温度」就交给你的温度脚本。']]
+ for(const [id,belongs,hint] of kinds){
+  const box=$(id),list=routing.rules.filter(belongs)
+  box.replaceChildren()
+  if(!list.length){const empty=element('div',hint);empty.className='empty';box.append(empty)}
+  list.forEach((rule,i)=>box.append(ruleRow(rule,list,i)))
+ }
+ updateInfo()
+}
+function addRule(wake){
+ resetFilter()
+ const added={trigger:wake?'wake':'contains',keyword:'',target:'openai'}
+ routing.rules.push(added);openRules.add(added)
+ if(wake){$('#listen').checked=true;if(!$('#enabled').checked)$('#mode').value='test'}
+ draw();dirty();all(wake?'#wakes input.phrase':'#commands input.phrase').at(-1).focus()
+}
+$('#addWake').onclick=()=>addRule(true)
+$('#addText').onclick=()=>addRule(false)
+const tokenPath='/api/v1/admin/tokens'
+const tokenDialog=$('#tokenDialog')
+$('#hideToken').onclick=()=>{ $('#issued').value='';tokenDialog.close() }
+tokenDialog.oncancel=()=>{$('#issued').value=''}
+async function access(change){
+ const out=$('#accessStatus'),box=$('#credentials')
+ box.replaceChildren();out.textContent=change?'正在更新…':'正在读取…'
+ try{
+  const res=await fetch(tokenPath,change?{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(change)}:{cache:'no-store'})
+  if(!res.ok)throw Error(res.status===409?await res.text():'无法读取或更新令牌，请重新打开访问管理')
+  const data=await res.json()
+  for(const role of ['user','admin']){
+   const row=element('div'),title=role==='admin'?'管理员':'用户',info=element('div')
+   row.className='row group'
+   info.append(element('b',title+'令牌 · '+(data[role]?'已启用':'未生成')),element('p',role==='admin'?'可管理配置、执行脚本、轮换令牌和控制音箱。':'仅控制播放、唤醒、打断、查看播放状态和使用语音合成。'))
+   const actions=element('div');actions.className='actions'
+   const update=revoke=>{
+    if(data[role]&&!confirm('确定'+(revoke?'撤销':'重新生成')+title+'令牌？旧令牌将立即失效。'))return
+    access({role,revision:data.revision,revoke})
+   }
+   actions.append(button(data[role]?'轮换':'生成',title+'生成令牌',()=>update(false)))
+   if(data[role])actions.append(button('撤销',title+'撤销令牌',()=>update(true)))
+   row.append(info,actions);box.append(row)
+  }
+  out.textContent=change?.revoke?'已撤销':''
+  if(data.token){
+   $('#issued').value=data.token;delete data.token
+   $('#issuedTitle').textContent=(change.role==='admin'?'管理员':'用户')+'令牌'
+   tokenDialog.showModal();$('#issued').select()
+  }
+ }catch(e){out.textContent=e.message}
+}
+
+$('#plainWarning').hidden=location.protocol==='https:'
+$('#passwordForm').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#changePassword').click()}}
+$('#changePassword').onclick=async()=>{
+ const out=$('#passwordStatus'),button=$('#changePassword')
+ const say=(text,error=true)=>{out.textContent=text;out.className=error?'error':''}
+ const current_username=$('#currentUser').value.trim(),current_password=$('#currentPassword').value
+ const username=$('#newUser').value.trim()||current_username,password=$('#newPassword').value
+ if(!current_password)return say('请输入当前密码')
+ if(password.length<8)return say('新密码至少 8 位')
+ if(password!==$('#repeatPassword').value)return say('两次输入的新密码不一样')
+ button.disabled=true;say('正在修改…',false)
+ try{
+  const res=await fetch('/api/v1/admin/password',{method:'PUT',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({current_username,current_password,username,password})})
+  if(!res.ok){
+   const issue=(res.headers.get('content-type')||'').includes('application/json')?(await res.json()).error:null
+   say(issue?.message||'修改失败')
+   return
+  }
+  for(const id of ['currentPassword','newPassword','repeatPassword'])$('#'+id).value=''
+  say('已修改。浏览器会让你用新账号重新登录。',false)
+  setTimeout(()=>location.reload(),1500)
+ }catch{say('连接失败，请重试')}
+ finally{button.disabled=false}
+}
+const variablePath='/api/v1/admin/variables',variableDialog=$('#variableDialog'),variableName=$('#variableName'),variableValue=$('#variableValue'),variableSecret=$('#variableSecret')
+let globals,variableRequest=0
+function variableStatus(message,error=false){
+ $('#variableStatus').textContent=message
+ $('#variableStatus').className=error?'error':''
+}
+function renderVariables(data){
+ globals=data
+ refreshTokens()
+ const rows=$('#envRows')
+ rows.replaceChildren()
+ $('#addEnv').disabled=Object.keys(data.env).length>=32&&data.secrets.length>=8
+ function add(name,secret,value){
+  const row=element('div'),key=element('code'),label=element('b',name)
+  row.className='envRow'
+  label.className=secret?'secretName':'envName'
+  key.append(secret?'secrets.':'env.',label)
+  const edit=button(secret?'替换':'编辑','编辑 '+name,()=>openVariable(name,secret,value))
+  const used=secret?Object.entries(data.services||{}).filter(([,v])=>v===name).map(([k])=>tokenNames[k]):[]
+  const scripts=data.references?.[key.textContent]||[]
+  used.push(...scripts.map(n=>'脚本「'+n+'」'))
+  const remove=button('删除','删除 '+name,()=>{
+   const warning=used.length?'以下 '+used.length+' 处正在使用，删除后会失效：\n'+used.join('\n'):'所有脚本将立即失去该变量。'
+   if(confirm('删除 '+key.textContent+'？\n\n'+warning))changeVariable({name,secret,delete:true})
+  })
+  remove.className='remove'
+  const info=element('span',secret?'机密 · 已保存':value||'空字符串')
+  if(used.length){
+   const detail=element('details'),list=element('ul')
+   detail.append(element('summary',used.length+' 处使用'),list)
+   for(const user of used)list.append(element('li',user))
+   info.append(detail)
+  }else info.append('，没有地方用到')
+  row.append(key,info,edit,remove)
+  rows.append(row)
+ }
+ for(const [key,value] of Object.entries(data.env))add(key,false,value)
+ for(const key of data.secrets)add(key,true)
+ if(!rows.childElementCount)rows.append(element('p','暂无变量，点击「添加变量」创建。'))
+}
+async function loadVariables(){
+ const id=++variableRequest
+ $('#addEnv').disabled=true
+ $('#envRows').replaceChildren()
+ variableStatus('正在读取…')
+ try{
+  const res=await fetch(variablePath,{cache:'no-store'})
+  if(!res.ok)throw Error()
+  const data=await res.json()
+  if(id!==variableRequest)return
+  renderVariables(data);variableStatus('')
+ }catch{if(id===variableRequest)variableStatus('读取失败，请重新打开此页面',true)}
+}
+function closeVariable(){
+ variableValue.value='';variableName.value=''
+ $('#variableForm').onsubmit=null
+ variableDialog.close()
+}
+async function changeVariable(change){
+ const id=++variableRequest
+ const inside=variableDialog.open
+ const buttons=all('#variables button,#variableForm button')
+ const locked=buttons.filter(b=>b.disabled)
+ buttons.forEach(b=>b.disabled=true)
+ variableValue.disabled=variableName.disabled=variableSecret.disabled=true
+ variableStatus('正在保存…')
+ try{
+  const res=await fetch(variablePath,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:globals.revision,...change})})
+  if(!res.ok)throw Error([409,422].includes(res.status)?await res.text():'变量保存失败')
+  const data=await res.json()
+  if(inside)closeVariable()
+  if(id===variableRequest){renderVariables(data);variableStatus('已生效，所有脚本共享')}
+  $('#result').textContent=''
+ }catch(e){
+  variableStatus(e.message,true)
+  if(inside)$('#variableError').textContent=e.message
+ }finally{
+  buttons.forEach(b=>b.disabled=locked.includes(b))
+  $('#addEnv').disabled=!globals||Object.keys(globals.env).length>=32&&globals.secrets.length>=8
+  variableValue.disabled=false
+  variableName.disabled=variableDialog.dataset.editing==='true'
+  variableSecret.disabled=variableDialog.dataset.locked==='true'
+ }
+}
+$('#cancelVariable').onclick=closeVariable
+variableDialog.oncancel=e=>{e.preventDefault();if(!$('#confirmVariable').disabled)closeVariable()}
+function openVariable(name='',secret=false,value=''){
+ const editing=!!name,error=$('#variableError')
+ const fullEnv=Object.keys(globals.env).length>=32,fullSecret=globals.secrets.length>=8
+ error.textContent=''
+ $('#variableTitle').textContent=editing?(secret?'替换密钥':'编辑变量'):'添加变量'
+ variableDialog.dataset.editing=String(editing)
+ variableName.value=name;variableName.disabled=editing
+ variableSecret.checked=editing?secret:fullEnv
+ variableSecret.disabled=editing||fullEnv||fullSecret
+ variableDialog.dataset.locked=String(variableSecret.disabled)
+ variableValue.value=value
+ function refreshType(){
+  const hidden=variableSecret.checked
+  variableValue.type=hidden?'password':'text'
+  variableValue.autocomplete=hidden?'new-password':'off'
+  variableName.placeholder=hidden?'例如 TOKEN':'例如 ROOM'
+  variableValue.placeholder=hidden?(editing?'已保存。输入新值即可替换。':'输入密钥'):'输入变量值'
+  $('#variableHelp').textContent=hidden?'所有脚本可读取此密钥。确认后在音箱上明文保存。':'确认后立即对所有脚本生效。'
+  error.textContent=''
+ }
+ variableSecret.onchange=()=>{if(!variableSecret.checked)variableValue.value='';refreshType()}
+ refreshType()
+ $('#variableForm').onsubmit=e=>{
+  e.preventDefault()
+  const name=variableName.value.trim(),secret=variableSecret.checked,value=variableValue.value
+  if(!/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(name)){error.textContent='名称以字母或下划线开头，仅限英文、数字和下划线，最多 64 个字符';return}
+  if(!editing&&(secret?globals.secrets.includes(name):Object.hasOwn(globals.env,name))){error.textContent='名称重复，请编辑已有变量';return}
+  if(secret&&!value){error.textContent='请输入新密钥';return}
+  changeVariable({name,secret,value})
+ }
+ variableDialog.showModal()
+ if(editing)variableValue.focus()
+}
+$('#addEnv').onclick=()=>openVariable()
+$('#manageVariables').onclick=()=>page('variables')
+loadVariables()
+function edit(){
+ scriptUsers()
+ $('#scriptName').setCustomValidity('')
+ const item=routing.scripts[active]
+ $('#editor').hidden=!item
+ if(!item){$('#scriptList').replaceChildren();return}
+ const local=[...Object.keys(item.script.env||{}).map(k=>'env.'+k),...(item.script.secrets||[]).map(s=>'secrets.'+s.name)]
+ $('#overrides').hidden=!local.length
+ $('#overrides').textContent='以下局部设置优先于同名全局变量。切换后需保存当前脚本。'
+ for(const key of local){
+  const [kind,name]=key.split('.')
+  const line=element('span')
+  line.append(element('code',key),button('移除局部覆盖','移除 '+key+' 的局部覆盖',()=>{
+   if(!confirm('移除 '+key+' 的局部设置？如无同名全局变量，脚本会读到 undefined。'))return
+   if(kind==='env')delete item.script.env[name]
+   else item.script.secrets=item.script.secrets.filter(k=>k.name!==name)
+   edit();dirty()
+  }))
+  $('#overrides').append(line)
+ }
+ $('#scriptList').replaceChildren(...routing.scripts.map((s,i)=>new Option(s.name,i)))
+ $('#scriptList').value=active
+ $('#scriptTimeout').value=item.script.http_timeout_secs??''
+ $('#scriptName').value=invalidNames.get(item)??item.name
+ if(invalidNames.has(item))$('#scriptName').setCustomValidity('请填写不重复的名称')
+ $('#errorReply').value=item.error_reply??'脚本执行失败，请检查设置。'
+ $('#question').value=''
+ $('#source').value=item.script.source
+ codeEditor?.load(item.script.source);refreshEditor()
+ $('#result').textContent=''
+}
+function addScript(rule){
+ let n=1
+ while(routing.scripts.some(s=>s.name==='新脚本 '+n||savedNames.get(s)==='新脚本 '+n))n++
+ const name='新脚本 '+n
+ active=routing.scripts.push({name,script:{enabled:true,origin:'',source:"return '收到，' + text;"}})-1
+ if(rule){rule.target='script:'+name;changes.add('routes')}
+ edit();draw();page('scripts');dirty();$('#scriptName').select()
+}
+$('#addScript').onclick=()=>addScript()
+$('#scriptList').onchange=()=>{active=Number($('#scriptList').value);edit();markers();statusText(changes.has(scope())?'当前脚本尚未保存':'')}
+$('#deleteScript').onclick=()=>{
+ const item=routing.scripts[active]
+ if(routing.rules.some(r=>r.target==='script:'+item.name)){statusText('请先删除或更换引用这个脚本的规则',true);return}
+ if(!confirm('确认删除「'+item.name+'」？已保存的脚本会立即删除。'))return
+ if(original.routing&&savedNames.has(item)){submitSection(true);return}
+ changes.delete(item)
+ routing.scripts.splice(active,1);active=0;edit();draw();markers();statusText("已移除草稿")
+}
+$('#scriptName').oninput=()=>{
+ const item=routing.scripts[active],name=$('#scriptName').value.trim()
+ const invalid=!name||routing.scripts.some(s=>s!==item&&(s.name===name||savedNames.get(s)===name))
+ $('#scriptName').setCustomValidity(invalid?'请填写不重复的名称':'')
+ if(invalid){invalidNames.set(item,$('#scriptName').value);return}
+ invalidNames.delete(item)
+ for(const r of routing.rules)if(r.target==='script:'+item.name)r.target='script:'+name
+ item.name=name;$('#scriptList').selectedOptions[0].textContent=name;draw()
+}
+for(const k of ['source','errorReply','scriptTimeout'])$('#'+k).oninput=()=>{
+ const s=routing.scripts[active];s.script=readScript();s.error_reply=$('#errorReply').value.trim();$('#result').textContent=''
+}
+function readScript(){return {...routing.scripts[active].script,http_timeout_secs:$('#scriptTimeout').value?$('#scriptTimeout').valueAsNumber:undefined,enabled:true,source:$('#source').value}}
+function show(data){
+ versions=data.versions||{}
+ version=data.revision;original=data.settings;routing=JSON.parse(JSON.stringify(upgrade(original)));changes.clear();for(const item of routing.scripts)savedNames.set(item,item.name);active=Math.min(active,Math.max(0,routing.scripts.length-1))
+ const {kws,services}=original
+ loadServices(services,data.key_set?[...data.keys_set,'openai']:data.keys_set,data.key_refs||{})
+ $('#listen').checked=kws.enabled;$('#bargeIn').checked=!!kws.barge_in;$('#mode').value=kws.detect_only?'test':'ask';$('#threshold').value=kws.threshold
+ $('#nativeMode').value=routing.native_continuous?'continuous':'single'
+ $('#enabled').checked=original.enabled
+ for(const k of ['base_url','model','timeout_secs'])$('#'+k).value=original[k]
+ fields.disabled=save.disabled=false;draw();edit();markers();statusText(original.routing?'':'已按旧设置生成指令，保存后生效')
+ const cmd=routing.rules.find(r=>r.trigger==='once')||routing.rules.find(r=>r.trigger!=='wake')
+ $('#trialText').value=cmd&&cmd.trigger!=='regex'?cmd.keyword+(['once','prefix'].includes(cmd.trigger)?'，查询温度':''):'查询温度'
+}
+$('#trialWake').onchange=()=>{serial++;$('#matchResult').textContent=''}
+$('#trialText').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#match').click()}}
+$('#match').onclick=async()=>{
+ const out=$('#matchResult'),wake=$('#trialWake').value,text=$('#trialText').value.trim(),id=++serial
+ out.className=''
+ if(!text){out.textContent='请填写要说的话';return}
+ const note=!$('#enabled').checked?'接管已关闭，仅预览规则。':wake&&(!$('#listen').checked||$('#mode').value==='test')?'当前唤醒设置不接收问题，仅预览规则。':''
+ $('#trialText').blur()
+ out.textContent='正在匹配…'
+ try{
+  let follow_up=follow.value
+  if(follow_up==='current'){
+   const state=await fetch('/api/v1/admin/status',{cache:'no-store'})
+   if(!state.ok)throw Error('无法读取当前对话')
+   follow_up=(await state.json()).follow_up
+  }
+  const res=await fetch('/api/v1/admin/routes/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({routing:{rules:routing.rules,native_continuous:!!routing.native_continuous},names:routing.scripts.map(s=>s.name),wake:wake||null,text,follow_up:follow_up||null})})
+  if(!res.ok)throw Error(res.status===422?await res.text():'匹配失败，请检查配置')
+  const {hit,exit}=await res.json()
+  if(id!==serial)return
+  if(follow_up){out.textContent=exit?'结束连续对话，不转发':'连续追问 → '+labelFor(follow_up)+' · 传入「'+text+'」';return}
+  if(hit?.rule.target.startsWith('script:')){
+   out.textContent='命中「'+hit.rule.keyword+'」 → 执行脚本「'+hit.rule.target.slice(7)+'」一次，传入「'+hit.text+'」'
+   return
+  }
+  const mode=(hit?hit.rule.continuous:routing.native_continuous)?'连续对话 · 回复后继续听':'单轮对话 · 回复后结束'
+  if(hit?.rule.trigger==='once'){
+   out.textContent='发给 '+labelFor(hit.rule.target)+' 的是「'+hit.text+'」 · '+mode
+   return
+  }
+  out.textContent=hit?'命中「'+hit.rule.keyword+'」 → '+labelFor(hit.rule.target)+'　传入「'+hit.text+'」 · '+mode:'未命中，由小爱处理 · '+mode
+ }catch(e){if(id===serial){out.className='error';out.textContent=e.message}}
+ finally{
+  if(id===serial){
+   if(note&&!out.className)out.textContent+='\n'+note
+   out.scrollIntoView?.({block:'nearest'})
+  }
+ }
+}
+$('#test').onclick=async()=>{
+ const result=$('#result')
+ const body=JSON.stringify({name:savedNames.get(routing.scripts[active])??routing.scripts[active].name,script:readScript(),text:$('#question').value})
+ const item=routing.scripts[active]
+ result.className=''
+ $('#test').disabled=true
+ result.textContent='运行中…'
+ try{
+  const res=await fetch('/api/v1/admin/script/test',{method:'POST',headers:{'Content-Type':'application/json'},body})
+  if(!res.ok)throw Error(res.status===422?await res.text():'测试失败，请检查请求内容')
+  const {reply}=await res.json()
+  result.textContent=reply===null?'返回 null · 正常结束，不播报':'返回值 · '+JSON.stringify(reply)
+ }catch(e){result.className='error';result.textContent=e.message+'\n'+($('#errorReply').value.trim()?'语音触发时会播报「'+$('#errorReply').value.trim()+'」':'语音触发时不播报')}
+ finally{
+  if(item!==routing.scripts[active]||body!==JSON.stringify({name:savedNames.get(routing.scripts[active])??routing.scripts[active].name,script:readScript(),text:$('#question').value}))result.textContent=''
+  $('#test').disabled=false
+ }
+}
+$('form').oninput=e=>{
+ if(e.target.closest('#access'))return
+ if(['ruleSearch','ruleTarget','follow'].includes(e.target.id))return
+ if(['trialWake','trialText'].includes(e.target.id)){serial++;$('#matchResult').textContent='';return}
+ if(e.target.id==='question')$('#result').textContent=''
+ if(!['scriptList','question'].includes(e.target.id)&&!e.target.closest('.CodeMirror'))dirty()
+}
+const changes=new Set(), savedNames=new WeakMap(), invalidNames=new WeakMap()
+const serviceTitles={...tokenNames,general:'默认播报','reply-script':'脚本播报'}
+const selection={agents:'openai',tts:'general'}
+const isCatalog=id=>Object.hasOwn(selection,id)
+const groups=new Map()
+let versions={}
+function activateService(id){
+ selection[groups.get(id).closest('.page').id]=id
+ if(routing)markers()
+}
+function groupFields(id){
+ const group=groups.get(id),values={}
+ for(const [key,input] of controls){
+  if(!group.contains(input))continue
+  values[key]=serviceValue(key,input)
+ }
+ if(id==='openai')for(const k of ['model','base_url','timeout_secs'])values[k]=$('#'+k).type==='number'?$('#'+k).valueAsNumber:$('#'+k).value.trim()
+ return values
+}
+for(const group of document.querySelectorAll('.catalog details[data-group]')){
+ const id=group.dataset.group
+ groups.set(id,group)
+ const summary=group.querySelector('summary')
+ summary.append(element('small'))
+ summary.addEventListener('click',()=>activateService(id))
+ group.addEventListener('focusin',()=>activateService(id))
+ group.addEventListener('input',()=>{activateService(id);group.querySelector('output').textContent=''})
+ const output=element('output')
+ output.setAttribute('aria-live','polite')
+ const buttons=element('div');buttons.className='itemButtons'
+ const apply=button('保存','保存'+serviceTitles[id],()=>{activateService(id);submitSection()})
+ apply.className='saveItem'
+ const discard=button('放弃修改','放弃'+serviceTitles[id]+'的修改',()=>{activateService(id);discardCurrent()})
+ discard.className='quiet discardItem'
+ buttons.append(apply,discard)
+ if(tokenSelectors.has(id)){
+  const action=group.closest('.page').id==='tts'?'试听':'测试连接'
+  const probe=button(action,'用已保存的设置测试'+serviceTitles[id],async()=>{
+   if(changes.has(id)){output.textContent='请先保存，再'+action;return}
+   probe.disabled=true;output.textContent=action==='试听'?'正在合成…':'正在测试…'
+   try{
+    const res=await fetch('/api/v1/admin/'+group.closest('.page').id+'/'+id+'/test',{method:'POST'})
+    if(!res.ok)throw Error(await res.text())
+    const data=await res.json()
+    output.textContent=(data.ok?'✓ ':'✗ ')+data.message
+   }catch(e){output.textContent='✗ '+(e.message||'测试失败')}
+   finally{probe.disabled=false}
+  })
+  probe.className='quiet';buttons.append(probe)
+ }
+ group.append(buttons,output)
+}
+function serviceInfo(){
+ if(!routing)return
+ const s=readServices(),playback=playbackInfo(s)
+ for(const [id,group] of groups){
+  const summary=group.querySelector('summary'),desc=summary.querySelector('small')
+  const rules=routing.rules.filter(r=>!r.disabled&&(id==='script'?r.target.startsWith('script:'):r.target===id)).length
+  const speaker={speech:'openai',mlx:'mlx_audio',doubao:'doubao'}[id]
+  const used=speaker?[s.tts,...Object.keys(playbackGroups).map(k=>s[k].tts)].filter(v=>v===speaker).length:rules
+  let missing=''
+  const token=tokenSelectors.get(id)?.chosen
+  if(id==='t3')missing=!s.mcp_url?'MCP 地址':!token?'令牌':!s.project_id&&!s.thread_id?'项目或线程 ID':''
+  if(id==='claw')missing=!s.gateway?'网关地址':!s.session_key?'会话键':''
+  if(id==='openai'&&(!$('#model').value.trim()||!$('#base_url').value.trim()))missing='模型或服务地址'
+  if(id==='speech'&&(!s.speech_url||!s.speech_model||!s.voice))missing='地址、模型或音色'
+  if(id==='mlx'&&(!s.mlx_url||!s.mlx_model||s.voice_design&&!s.instruct))missing='地址、模型或声音描述'
+  if(id==='doubao')missing=!s.app_id?'应用 ID':!token?'密钥':!s.resource_id||!s.speaker?'资源或音色':''
+  if(token==='@choose')missing='密钥确认'
+  desc.textContent=id==='general'?'现在用'+(s.tts==='xiaoai'?'小爱原声':speechNames[s.tts])
+   :id==='reply-script'?playback.script
+   :missing?'还缺'+missing
+   :used?(speaker?'正在使用':used+' 条指令在用'):(speaker?'没有在用':'还没有指令用它')
+  group.querySelector('.saveItem').disabled=!changes.has(id)
+  group.querySelector('.discardItem').hidden=!changes.has(id)
+  group.querySelector('.itemButtons').hidden=!original.routing
+  desc.className=missing&&used?'error':''
+  summary.classList.toggle('pending',changes.has(id))
+ }
+}
+function itemVersion(id){return versions[id]??version}
+function readSaved(data,removed){
+ const oldItem=routing.scripts[active],oldRules=routing.rules
+ const updated=data.settings,rv=data.versions||{}
+ const next={...rv}
+ const fresh=JSON.parse(JSON.stringify(updated.routing))
+ const dirtyScripts=routing.scripts.filter(s=>changes.has(s)&&s!==removed)
+ for(const draft of dirtyScripts){
+  const idx=draft.id?fresh.scripts.findIndex(s=>s.id===draft.id):-1
+  if(idx>=0)fresh.scripts[idx]=draft
+  else fresh.scripts.push(draft)
+  if(draft.id)next['script:'+draft.id]=itemVersion('script:'+draft.id)
+ }
+ if(changes.has('routes')){
+  fresh.rules=oldRules;fresh.native_continuous=routing.native_continuous
+  next.routing=itemVersion('routing')
+ }else{
+  $('#listen').checked=updated.kws.enabled;$('#bargeIn').checked=!!updated.kws.barge_in;$('#mode').value=updated.kws.detect_only?'test':'ask';$('#threshold').value=updated.kws.threshold
+  $('#nativeMode').value=fresh.native_continuous?'continuous':'single'
+  $('#enabled').checked=updated.enabled
+  for(const draft of dirtyScripts)for(const r of fresh.rules)if(r.target==='script:'+savedNames.get(draft))r.target='script:'+draft.name
+ }
+ for(const item of fresh.scripts)if(!changes.has(item))savedNames.set(item,item.name)
+ const drafts=new Map()
+ for(const id of groups.keys())if(changes.has(id)){
+  next[id]=itemVersion(id)
+  drafts.set(id,{values:groupFields(id),token:{...tokenSelectors.get(id)}})
+ }
+ original=updated;routing=fresh;version=data.revision;versions=next
+ loadServices(updated.services,data.key_set?[...data.keys_set,'openai']:data.keys_set,data.key_refs||{})
+ for(const k of ['base_url','model','timeout_secs'])$('#'+k).value=updated[k]
+ for(const [id,draft] of drafts){
+  for(const [key,value] of Object.entries(draft.values)){
+   const el=controls.get(key)||$('#'+key)
+   el[el.type==='checkbox'?'checked':'value']=value??''
+  }
+  if(tokenSelectors.has(id))Object.assign(tokenSelectors.get(id),draft.token)
+ }
+ refreshTokens()
+ const found=fresh.scripts.findIndex(s=>s===oldItem||oldItem?.id&&s.id===oldItem.id||!oldItem?.id&&s.name===oldItem?.name)
+ active=found>=0?found:Math.min(active,Math.max(0,fresh.scripts.length-1))
+ draw()
+ if(!oldItem||!changes.has(oldItem))edit()
+ else{
+  $('#scriptList').replaceChildren(...fresh.scripts.map((s,i)=>new Option(s.name,i)))
+  $('#scriptList').value=active
+ }
+ markers()
+}
+$('#discard').onclick=discardCurrent
+async function discardCurrent(){
+ if(!confirm('放弃当前项的修改并载入音箱上的版本？其他草稿将保留。'))return
+ const key=scope()
+ if(currentPage()==='scripts'&&key&&!key.id&&routing.rules.some(r=>r.target==='script:'+key.name)){
+  statusText('请先解除草稿规则对新脚本的引用',true);return
+ }
+ fields.disabled=save.disabled=$('#discard').disabled=true;codeEditor?.readOnly(true)
+ try{
+  const res=await fetch(path,{cache:'no-store'})
+  if(!res.ok)throw Error()
+  const data=await res.json()
+  if(currentPage()==='scripts'&&key?.id){
+   const saved=data.settings.routing.scripts.find(s=>s.id===key.id)
+   if(saved)for(const rule of routing.rules)if(rule.target==='script:'+key.name)rule.target='script:'+saved.name
+  }
+  changes.delete(key);readSaved(data,key);statusText('已重新载入当前项')
+ }catch{statusText('重新载入失败，请检查连接',true)}
+ finally{fields.disabled=$('#discard').disabled=false;codeEditor?.readOnly(false);markers()}
+}
+
+function currentPage(){return $('nav [aria-pressed=true]').dataset.page}
+function scope(){return currentPage()==='scripts'?routing.scripts[active]:selection[currentPage()]||currentPage()}
+function markers(){
+ $('footer').hidden=['variables','health','access'].includes(currentPage())||(isCatalog(currentPage())&&!!original.routing)
+ serviceInfo()
+ $('#discard').hidden=!original.routing||!changes.has(scope())
+ for(const b of all('nav button')){
+  const id=b.dataset.page
+  b.classList.toggle('pending',id==='scripts'?routing.scripts.some(s=>changes.has(s)):isCatalog(id)?[...groups].some(([k,g])=>g.closest('.page').id===id&&changes.has(k)):changes.has(id))
+ }
+ for(const [i,opt] of [...$('#scriptList').options].entries()){
+  const item=routing.scripts[i]
+  if(item)opt.textContent=item.name+(changes.has(item)?' *':'')
+ }
+ for(const b of all('#areas button'))b.classList.toggle('pending',all('nav [data-area="'+b.dataset.area+'"]').some(n=>n.classList.contains('pending')))
+ save.textContent=!original.routing?'升级并保存全部':({routes:'保存指令',scripts:'保存脚本'}[currentPage()]||'保存')
+ save.disabled=currentPage()==='scripts'&&!routing.scripts[active]&&!!original.routing
+ save.hidden=!!original.routing&&!changes.has(scope())
+ saveBar()
+}
+function dirty(){
+ if(!routing||!scope())return
+ changes.add(scope());markers()
+ if(currentPage()==='routes')updateInfo()
+ statusText('有未保存的更改')
+}
+window.addEventListener('beforeunload',e=>{if(changes.size){e.preventDefault();e.returnValue=''}})
+async function submitSection(remove=false){
+ const section=currentPage(),selectedService=selection[section],item=routing.scripts[active]
+ if(fields.disabled||!['routes','agents','tts','scripts'].includes(section))return
+ const upgradeAll=!original.routing
+ if(upgradeAll&&routing.scripts.some(s=>invalidNames.has(s))){active=routing.scripts.findIndex(s=>invalidNames.has(s));edit();page('scripts');$('#scriptName').reportValidity();return}
+ if(!remove&&(section==='scripts'||upgradeAll)&&!$('#scriptName').validity.valid){page('scripts');$('#scriptName').reportValidity();return}
+ const body={revision:version}
+ let method='PUT',payload=body
+ let url='/api/v1/admin/'+(section==='routes'?'routing':section)
+ if(section==='routes'||upgradeAll){
+  if(!upgradeAll&&routing.rules.some(r=>r.target.startsWith('script:')&&!routing.scripts.some(s=>'script:'+s.name===r.target&&savedNames.get(s)===s.name))){
+   statusText('规则引用了新脚本或新名称，请先到脚本库保存对应脚本',true);return
+  }
+  if(!upgradeAll)body.if_version=itemVersion('routing')
+  Object.assign(body,{enabled:$('#enabled').checked,kws:{...original.kws,enabled:$('#listen').checked,detect_only:$('#mode').value==='test',threshold:$('#threshold').valueAsNumber,barge_in:$('#bargeIn').checked},routing:{rules:routing.rules,native_continuous:!!routing.native_continuous}})
+ }
+ if(isCatalog(section)||upgradeAll){
+  const group=upgradeAll?null:groups.get(selectedService)
+  const key_refs=readReferences(group?selectedService:null)
+  if(!key_refs){statusText('服务地址或应用 ID 已修改，请重新选择密钥',true);return}
+  const service=readServices()
+  const activeService=k=>upgradeAll?routing.rules.some(r=>!r.disabled&&r.target===k):original.services[k].enabled
+  const needsDoubao=service.tts==='doubao'||Object.keys(playbackGroups).some(k=>service[k].tts==='doubao'&&(!['t3','claw'].includes(k)||activeService(k)))
+  $('#svc-token-t3').required=activeService('t3')
+  $('#svc-token-doubao').required=needsDoubao
+  $('#svc-mcp_url').required=activeService('t3')
+  $('#svc-project_id').required=activeService('t3')&&!service.thread_id
+  for(const k of ['app_id','resource_id'])$('#svc-'+k).required=needsDoubao
+  const bad=all('.catalog input,.catalog select').find(el=>(!group||group.contains(el))&&!el.validity.valid)
+  if(bad){page(bad.closest('.page').id);for(let d=bad.closest('details');d;d=d.parentElement.closest('details'))d.open=true;bad.reportValidity();return}
+  if(group){
+   url+='/'+selectedService
+   body.fields=groupFields(selectedService);body.key_ref=key_refs[selectedService];body.if_version=itemVersion(selectedService)
+  }else Object.assign(body,{services:readServices(),base_url:$('#base_url').value.trim(),model:$('#model').value.trim(),timeout_secs:$('#timeout_secs').valueAsNumber,key_refs})
+ }
+ if(upgradeAll){
+  url=path
+  const {revision,key_refs,...rest}=body
+  for(const k of Object.keys(rest))delete body[k]
+  body.settings={...original,...rest,routing,script:{enabled:false,origin:'',source:''}}
+ }else if(section==='scripts'){
+  if(!item)return
+  if(item.id){
+   url+='/'+encodeURIComponent(item.id)
+   body.if_version=itemVersion('script:'+item.id)
+   if(remove){method='DELETE';url+='?'+new URLSearchParams(body);payload=undefined}
+  }else method='POST'
+  if(!remove)body.item=item
+ }
+ fields.disabled=save.disabled=$('#discard').disabled=true;codeEditor?.readOnly(true);statusText('正在保存…')
+ try{
+  const res=await fetch(url,{method,headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(payload)})
+  if(!res.ok){
+   const issue=(res.headers.get('content-type')||'').includes('application/json')?(await res.json()).error:null
+   const message=issue?.message||'保存失败，请检查配置和存储空间'
+   if(issue?.code==='invalid_rule'){
+    resetFilter();openRules.add(routing.rules[issue.index]);draw()
+    const input=ruleRows.find(x=>x.rule===routing.rules[issue.index])?.row.querySelector('input.phrase')
+    if(input){fields.disabled=false;input.focus();input.select()}
+   }
+   if(issue?.field==='endpoint'&&isCatalog(section)){
+    fields.disabled=false;groups.get(selectedService).open=true;tokenSelectors.get(selectedService)?.endpoint.focus()
+   }
+   if(issue?.code==='conflict'){changes.add(scope());markers()}
+   statusText((section==='scripts'&&item?'「'+item.name+'」':'')+message,true);return
+  }
+  const saved=await res.json()
+  if(upgradeAll){show(saved)}
+  else{
+   changes.delete(selectedService||scope())
+   if(section==='scripts'&&item&&!remove&&!item.id)item.id=saved.settings.routing.scripts.find(s=>s.name===item.name)?.id
+   if(section==='scripts'&&item?.id&&changes.has('routes')&&savedNames.get(item)!==item.name&&version+1===saved.revision){
+    if(JSON.stringify(original.routing.rules.map(r=>r.target==='script:'+savedNames.get(item)?{...r,target:'script:'+item.name}:r))===JSON.stringify(saved.settings.routing.rules))versions.routing=saved.versions.routing
+   }
+   readSaved(saved,remove?item:null)
+  }
+  statusText((remove?'脚本已删除':'设置已保存')+(changes.size?' · 还有其他未保存的修改':''))
+ }catch{statusText('连接失败，请检查连接，刷新前先复制草稿',true)}
+ finally{fields.disabled=$('#discard').disabled=false;codeEditor?.readOnly(false);markers()}
+}
+$('form').onsubmit=event=>{event.preventDefault();if(!isCatalog(currentPage())||!original.routing)submitSection()}
+const linked=location.hash.replace(/^#\/?/,'')
+fetch(path,{cache:'no-store'}).then(r=>r.json()).then(data=>{show(data);if($('nav [data-page="'+linked+'"]'))page(linked)}).catch(()=>statusText('无法读取配置，请检查连接并刷新',true))
+</script>
+</html>

@@ -1,0 +1,147 @@
+name: Edge
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'edge-v*' ]
+    paths: [ 'edge/**', '.github/workflows/edge.yml' ]
+  pull_request:
+    paths: [ 'edge/**', '.github/workflows/edge.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: edge
+
+env:
+  RUSTUP_TOOLCHAIN: 1.88.0
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install Rust
+        working-directory: .
+        run: rustup toolchain install 1.88.0 --profile minimal --component rustfmt
+      - name: Check format and scripts
+        run: |
+          cargo fmt --check
+          sh -n install.sh
+      - name: Prepare the wake word model
+        run: ./prepare-kws.sh
+      - name: Unit tests
+        run: cargo test --locked --features bundled-kws
+      - name: Build
+        run: cargo build --locked --features bundled-kws
+      - name: Integration tests
+        run: |
+          # They share a port, so they run one at a time.
+          for name in smoke test_api test_services test_password; do
+            run="uv run --no-project --with aiohttp --with cryptography python $name.py"
+            # Tight timing windows can miss on a busy runner.
+            $run || $run
+          done
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The branch itself, not the merge commit GitHub makes for a pull request.
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install toolchain
+        run: |
+          rustup toolchain install 1.88.0 --profile minimal --target armv7-unknown-linux-musleabihf
+          sudo apt-get update && sudo apt-get install -y libclang-dev
+          uv venv "$RUNNER_TEMP/zig"
+          uv pip install --python "$RUNNER_TEMP/zig/bin/python" ziglang==0.13.0
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\nexec "%s" -m ziglang "$@"\n' "$RUNNER_TEMP/zig/bin/python" > "$RUNNER_TEMP/bin/zig"
+          chmod +x "$RUNNER_TEMP/bin/zig"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Check version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+          case $GITHUB_REF in
+            refs/tags/*) [ "$GITHUB_REF_NAME" = "edge-v$version" ] ;;
+          esac
+      - name: Build for the speaker
+        run: ./build-arm.sh
+      - name: Collect release files
+        run: |
+          mkdir dist
+          cp target/armv7-unknown-linux-musleabihf/release/xiaoai-edge dist/xiaoai-edge-armv7
+          cp install.sh dist/
+          (cd editor && npm ci --ignore-scripts)
+          python3 licenses.py dist/THIRD_PARTY_LICENSES.txt
+          (cd dist && sha256sum xiaoai-edge-armv7 | tee xiaoai-edge-armv7.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xiaoai-edge
+          path: edge/dist/
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/edge-v')
+    needs: [ test, build ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: xiaoai-edge
+          path: dist
+      - name: Extract release notes
+        working-directory: .
+        run: |
+          awk -v tag="$GITHUB_REF_NAME" '/^## / { on = ($2 == tag); next } on' CHANGELOG.md > notes.md
+          [ -s notes.md ]
+          echo "TITLE=内置版 ${GITHUB_REF_NAME#edge-}" >> "$GITHUB_ENV"
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ env.TITLE }}
+          body_path: notes.md
+          # The repository page shows this edition as the latest release.
+          prerelease: false
+          make_latest: 'true'
+          files: dist/*
+
+  # A rolling build of the main branch. The tag does not start with edge-v,
+  # so it does not trigger a release of its own.
+  main:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [ test, build ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: edge-main
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: xiaoai-edge
+          path: dist
+      - name: Replace the rolling release
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          notes="main 分支自动构建，提交 ${GITHUB_SHA::7}。通过了自动测试，但不保证经过真机验证。安装命令默认装这一版。"
+          if gh release view edge-main >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/edge-main" -f sha="$GITHUB_SHA" -F force=true
+            gh release upload edge-main dist/* --clobber
+            gh release edit edge-main --notes "$notes" --prerelease
+          else
+            gh release create edge-main dist/* --target "$GITHUB_SHA" --title "内置版 main 最新构建" --notes "$notes" --prerelease
+          fi

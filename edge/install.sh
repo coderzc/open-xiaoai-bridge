@@ -1,0 +1,206 @@
+#!/bin/sh
+# Install, update or remove the speaker edition. Run it on the speaker as root.
+#
+#   sh install.sh                     download the latest build and install it
+#   sh install.sh ./xiaoai-edge       install a local binary
+#   sh install.sh --new-login         create a new web password
+#   sh install.sh --uninstall         restore the previous startup, keep settings
+#   sh install.sh --uninstall --purge also delete settings
+#
+# VERSION=main (default) follows the main branch. VERSION=0.1.0 pins a release.
+# Environment: VERSION, DOWNLOAD_URL (mirror), FORCE=1 (untested speaker model).
+set -eu
+umask 077
+
+VERSION=${VERSION:-main}
+case $VERSION in
+main) tag=edge-main ;;
+*) tag=edge-v$VERSION ;;
+esac
+DOWNLOAD_URL=${DOWNLOAD_URL:-https://github.com/coderzc/open-xiaoai-bridge/releases/download/$tag}
+ASSET=xiaoai-edge-armv7
+DIR=/data/xiaoai-edge
+BOOT=/data/init.sh
+BIN=$DIR/xiaoai-edge
+
+say() { echo "==> $*"; }
+fail() {
+    echo "错误：$*" >&2
+    exit 1
+}
+
+running() {
+    for pid in $(pidof xiaoai-edge || true); do
+        [ "$(readlink "/proc/$pid/exe" | sed 's/ (deleted)$//')" = "$BIN" ] && echo "$pid"
+    done
+    true
+}
+stop() {
+    pids=$(running)
+    [ -n "$pids" ] || return 0
+    kill $pids 2>/dev/null || true
+    # The barge-in guard gives the microphone back after the program exits.
+    i=0
+    while [ -n "$(running)" ] || [ -d /tmp/xiaoai-aec ]; do
+        i=$((i + 1))
+        [ $i -le 25 ] || fail "旧进程没有退出，请重启音箱后再试"
+        sleep 1
+    done
+}
+start() { sh "$BOOT" </dev/null >/dev/null 2>&1 & }
+ours() { [ -f "$BOOT" ] && grep -q "cd $DIR" "$BOOT"; }
+
+uninstall() {
+    say "停止服务"
+    stop
+    if ours; then
+        backup=$DIR/init.client
+        if [ -s "$backup" ]; then
+            cp -p "$backup" "$BOOT.tmp"
+            mv "$BOOT.tmp" "$BOOT"
+            say "已恢复安装前的开机脚本"
+            start
+        else
+            rm -f "$BOOT"
+        fi
+    elif [ -f "$BOOT" ]; then
+        say "$BOOT 不是本程序写的，保持不变"
+    fi
+    if [ "${1:-}" = --purge ]; then
+        rm -rf "$DIR"
+        say "已删除程序和全部设置"
+    else
+        rm -f "$BIN"
+        say "已删除程序，设置保留在 $DIR"
+    fi
+    sync
+}
+
+login() {
+    set -- $(cd "$DIR" && "$BIN" --new-login)
+    [ $# = 2 ] || fail "无法生成登录密码"
+    USERNAME=$1
+    PASSWORD=$2
+}
+
+[ "$(id -u)" = 0 ] || fail "请用 root 登录音箱后运行"
+[ -d /data ] && [ -f /usr/share/mico/version ] || fail "这里不是小爱音箱。请先 SSH 登录音箱，再运行本脚本"
+
+case ${1:-} in
+--uninstall)
+    uninstall "${2:-}"
+    exit
+    ;;
+--new-login)
+    [ -x "$BIN" ] || fail "还没有安装"
+    login
+    stop
+    start
+    echo "新的用户名：$USERNAME"
+    echo "新的密码：  $PASSWORD"
+    exit
+    ;;
+-*) fail "不认识的参数 $1" ;;
+esac
+
+model=$(sed -n "s/.*option HARDWARE '\(.*\)'.*/\1/p" /usr/share/mico/version)
+rom=$(sed -n "s/.*option ROM '\(.*\)'.*/\1/p" /usr/share/mico/version)
+say "机型 ${model:-未知}，固件 ${rom:-未知}"
+if [ "$model" != LX06 ] && [ "${FORCE:-}" != 1 ]; then
+    fail "目前只在 LX06 上验证过。愿意试用的话，加上 FORCE=1 重新运行，并欢迎反馈结果"
+fi
+grep -q "$BOOT" /etc/rc.local || fail "固件开机时不会执行 $BOOT，请先按 open-xiaoai 的教程刷机"
+command -v ubus >/dev/null || fail "找不到 ubus，这个固件不支持"
+
+tmp=/tmp/xiaoai-edge-install
+rm -rf "$tmp"
+mkdir "$tmp"
+trap 'rm -rf "$tmp"' EXIT
+if [ -n "${1:-}" ]; then
+    [ -f "$1" ] || fail "找不到文件 $1"
+    cp "$1" "$tmp/$ASSET"
+else
+    say "下载 $VERSION"
+    for name in "$ASSET" "$ASSET.sha256"; do
+        curl -fL --connect-timeout 15 --retry 2 -sS -o "$tmp/$name" "$DOWNLOAD_URL/$name" ||
+            fail "下载失败。可以在电脑上下载 $ASSET，传到音箱后运行：sh install.sh ./$ASSET"
+    done
+    (cd "$tmp" && sha256sum -c "$ASSET.sha256" >/dev/null) || fail "文件校验不通过，请重新下载"
+fi
+chmod 700 "$tmp/$ASSET"
+new=$("$tmp/$ASSET" --version) || fail "程序无法在这台音箱上运行"
+
+mkdir -p "$DIR"
+chmod 700 "$DIR"
+size=$(($(wc -c <"$tmp/$ASSET") / 1024 + 512))
+free=$(df -k /data | awk 'END { print $(NF - 2) }')
+old=0
+[ ! -f "$BIN" ] || old=$(($(wc -c <"$BIN") / 1024))
+[ $((free + old)) -gt "$size" ] || fail "/data 空间不足，需要 ${size} KB，剩余 ${free} KB"
+
+say "安装 $new"
+if [ "$free" -gt "$size" ]; then
+    cp "$tmp/$ASSET" "$BIN.new" && cmp -s "$tmp/$ASSET" "$BIN.new" || {
+        rm -f "$BIN.new"
+        fail "写入 /data 失败"
+    }
+    stop
+    mv "$BIN.new" "$BIN"
+else
+    # No room for two copies. Keep the old one in memory until the new one is written.
+    cp "$BIN" "$tmp/old"
+    stop
+    rm -f "$BIN"
+    sync
+    if ! cp "$tmp/$ASSET" "$BIN" || ! cmp -s "$tmp/$ASSET" "$BIN"; then
+        cp "$tmp/old" "$BIN"
+        start
+        fail "写入 /data 失败，已换回旧版"
+    fi
+fi
+if [ -f "$BOOT" ] && ! ours; then
+    # Usually the open-xiaoai client. Both would answer the same command.
+    [ -e "$DIR/init.client" ] || cp -p "$BOOT" "$DIR/init.client"
+    say "原来的开机脚本已备份到 $DIR/init.client"
+    for pid in $(pidof client || true); do
+        case $(readlink "/proc/$pid/exe") in
+        /data/open-xiaoai/*) kill "$pid" && say "已停止 open-xiaoai Client" ;;
+        esac
+    done
+fi
+cat >"$BOOT.tmp" <<'EOF'
+#!/bin/sh
+# Started by /etc/rc.local. Written by the open-xiaoai-bridge installer.
+umask 077
+cd /data/xiaoai-edge || exit
+for pid in $(pidof xiaoai-edge); do
+    [ "$(readlink "/proc/$pid/exe")" = "$PWD/xiaoai-edge" ] && exit 0
+done
+ulimit -c 0
+exec ./xiaoai-edge </dev/null >/dev/null 2>&1
+EOF
+chmod 700 "$BOOT.tmp"
+mv "$BOOT.tmp" "$BOOT"
+USERNAME=
+[ -s "$DIR/lan.json" ] || login
+sync
+start
+
+i=0
+until curl -s -o /dev/null http://127.0.0.1:9093/; do
+    i=$((i + 1))
+    [ $i -le 20 ] || fail "服务没有启动，请在音箱上运行 cd $DIR && ./xiaoai-edge 查看原因"
+    sleep 1
+done
+ip=$(ip route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+echo
+echo "安装完成：$new"
+echo "  网页    http://${ip:-音箱IP}:9080/"
+if [ -n "$USERNAME" ]; then
+    echo "  用户名  $USERNAME"
+    echo "  密码    $PASSWORD"
+    echo
+    echo "密码只显示这一次。登录后可以在「设备 → 登录与令牌」里修改。"
+else
+    echo "  用户名和密码保持不变"
+fi
