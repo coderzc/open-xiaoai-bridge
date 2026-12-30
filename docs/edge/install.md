@@ -66,6 +66,10 @@ ssh -o HostKeyAlgorithms=+ssh-rsa root@音箱IP 'cd /tmp && sh install.sh ./xiao
 
 默认装的是 `main` 分支的最新版：代码每次更新后自动测试、编译，测试通过才会发布。
 
+升级会保留内容相同的 `/data/init.sh`，自动更新旧版默认脚本。如果你改过脚本，升级会保留修改，请确认它仍会启动小爱桥。升级时只启动小爱桥，其他开机命令要等音箱重启才会执行。
+
+**从旧版首次升级时**，网页仍会运行旧版自带的安装脚本，可能覆盖修改。如果你改过 `/data/init.sh`，请先备份，再通过 SSH 运行上面的最新版安装命令。
+
 想固定在某个正式版本，或者最新版有问题要退回去，指定版本号：
 
 ```sh
@@ -105,6 +109,8 @@ curl -fsSL https://raw.githubusercontent.com/coderzc/open-xiaoai-bridge/main/edg
 # 同时删除全部设置
 curl -fsSL https://raw.githubusercontent.com/coderzc/open-xiaoai-bridge/main/edge/install.sh | sh -s -- --uninstall --purge
 ```
+
+如果你改过开机脚本，卸载会保留它，请手动移除其中启动小爱桥的命令。
 
 ## 在其他机型上试用
 
