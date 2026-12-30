@@ -564,7 +564,7 @@ mod tests {
     #[test]
     fn local_urls_only_for_plaintext() {
         assert!(endpoint("http://192.168.1.10:8000/v1", false).is_ok());
-        assert!(endpoint("ws://100.104.0.22:1234", true).is_ok());
+        assert!(endpoint("ws://192.168.1.20:1234", true).is_ok());
         assert!(endpoint("ws://public.example", true).is_err());
         assert!(endpoint("https://a:b@public.example", false).is_err());
         assert!(endpoint("http://8.8.8.8/mcp", false).is_err());
