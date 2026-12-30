@@ -47,7 +47,7 @@ impl Config {
         match saved {
             Ok(h) if h.scope == self.history_scope() && !h.turns.is_empty() => {
                 self.history = Arc::new(h);
-                self.trim_history(self.settings.services.history_turns)
+                self.trim_history(self.settings.services.local_turns())
                     .await
             }
             _ => self.replace_history(Vec::new()).await,
@@ -88,7 +88,7 @@ impl Config {
         {
             self.replace_history(Vec::new()).await?;
         } else {
-            self.trim_history(next.settings.services.history_turns)
+            self.trim_history(next.settings.services.local_turns())
                 .await?;
         }
         next.history = self.history.clone();
@@ -109,7 +109,7 @@ pub async fn remember(
         if revision != c.revision || !Arc::ptr_eq(&previous, &c.history) {
             return;
         }
-        let limit = c.settings.services.history_turns as usize;
+        let limit = c.settings.services.local_turns() as usize;
         if limit == 0 {
             return;
         }

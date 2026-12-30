@@ -17,6 +17,9 @@ from urllib.request import Request, urlopen
 BINARY = Path(__file__).resolve().parent / "target/debug/xiaoai-bridge-edge"
 API = "http://127.0.0.1:9093/api/v1/admin/config"
 requests = []
+session_keys = []
+session_ids = []
+chats = []
 
 
 class Chat(BaseHTTPRequestHandler):
@@ -55,7 +58,11 @@ class Chat(BaseHTTPRequestHandler):
             return
         assert self.path == "/v1/chat/completions"
         assert self.headers["Authorization"] == "Bearer test-secret"
+        session_keys.append(self.headers.get("X-Hermes-Session-Key"))
+        session_ids.append(self.headers.get("X-Hermes-Session-Id"))
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if session_ids[-1]:
+            chats.append([m["content"] for m in body["messages"][1:]])
         if body["messages"][-1]["content"] == "第二问":
             assert [m["content"] for m in body["messages"][1:]] == ["第一问", "ok", "第二问"]
         if body["messages"][-1]["content"] == "重启追问":
@@ -443,12 +450,18 @@ fi
         time.sleep(.3)
         assert wakes() == 4
         assert requests[-3:] == ["第一问", "第二问", "第三问"]
+        assert session_keys[-3:] == session_ids[-3:] == [None] * 3
         history = root / "openai-history.json"
         assert history.stat().st_mode & 0o777 == 0o600
         assert json.loads(history.read_text())["turns"] == [["第三问","ok"]]
         assert "第三问" not in json.dumps(config(),ensure_ascii=False)
     with daemon(root):
         time.sleep(.25)
+        agent=API.replace("/config","/agents/openai")
+        for key in ["长", "a b", "a\nb", "a"*257]:
+            config(dict(revision=config()["revision"],fields={"openai_session_key":key}),422,endpoint=agent)
+        config(dict(revision=config()["revision"],fields={"openai_session_key":"xiaoai-speaker"}),endpoint=agent)
+        assert config(endpoint=agent)["fields"]["openai_session_key"] == "xiaoai-speaker"
         for i, question in enumerate(["重启追问","清空追问"],5):
             emit("问模型，"+question if i == 5 else question, "memory-"+str(i))
             for _ in range(100):
@@ -456,6 +469,7 @@ fi
                     break
                 time.sleep(.05)
             assert wakes() == i and requests[-1] == question
+            assert session_keys[-1] == "xiaoai-speaker"
             assert json.loads(history.read_text())["turns"] == [[question,"ok"]]
             if i == 5:
                 req=Request(API.replace("/config","/agents/openai/history"),method="DELETE")
@@ -483,6 +497,25 @@ fi
             raise AssertionError((root / "playback").read_text())
         time.sleep(.3)
         assert wakes() == 7 and requests[-1] == "告别测试"
+    # With a fixed conversation ID the server keeps the history.
+    with daemon(root):
+        time.sleep(.25)
+        assert history.exists()
+        for value in ["长", "a b", "a/b", "a..b", "C:x", "a"*257]:
+            config(dict(revision=config()["revision"],fields={"openai_session_id":value}),422,endpoint=agent)
+        config(dict(revision=config()["revision"],fields={"openai_session_id":"xiaoai-chat"}),endpoint=agent)
+        assert not history.exists()
+        for i, phrase in enumerate(["问模型，服务端一","服务端二"],8):
+            emit(phrase, "server-"+str(i))
+            for _ in range(100):
+                if wakes() == i:
+                    break
+                time.sleep(.05)
+            assert wakes() == i, phrase
+        assert chats == [["服务端一"],["服务端二"]], chats
+        assert session_ids[-2:] == ["xiaoai-chat"]*2 and session_keys[-1] == "xiaoai-speaker"
+        assert not history.exists()
+        config(dict(revision=config()["revision"],fields={"openai_session_id":""}),endpoint=agent)
     # A taken-over turn is filtered until its dialog ends.
     speech, states = filtered(root)
     with daemon(root):
