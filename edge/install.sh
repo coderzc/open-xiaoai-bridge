@@ -92,7 +92,7 @@ stop() {
         sleep 2
     done
     [ -z "$(running)" ] && return 0
-    start
+    start_bridge
     fail "旧进程没有退出，请重启音箱后再试"
 }
 stop_for_install() {
@@ -118,14 +118,91 @@ restore() {
     [ -n "$previous" ] || return 0
     rm -f "$BIN"
     cp "$previous" "$BIN"
-    start
+    start_bridge
 }
-ours() { [ -f "$BOOT" ] && grep -q "cd $DIR" "$BOOT"; }
+# Restart only the bridge, even if the user runs other commands at boot.
+start_bridge() { sh -c "$(boot_script)" </dev/null >/dev/null 2>&1 & }
+boot_script() {
+    cat <<'EOF'
+#!/bin/sh
+# Started by /etc/rc.local. Written by the open-xiaoai-bridge installer.
+umask 077
+cd /data/xiaoai-bridge-edge || exit
+for pid in $(pidof xiaoai-bridge-edge); do
+    [ "$(readlink "/proc/$pid/exe")" = "$PWD/xiaoai-bridge-edge" ] || continue
+    # A left over audio process is not the program.
+    grep -q -- --aec-worker "/proc/$pid/cmdline" || exit 0
+done
+ulimit -c 0
+exec ./xiaoai-bridge-edge </dev/null >/dev/null 2>&1
+EOF
+}
+
+# Exact match only. Keep previous templates here when changing boot_script.
+legacy_boot_script() {
+    cat <<'EOF'
+#!/bin/sh
+# Started by /etc/rc.local. Written by the open-xiaoai-bridge installer.
+umask 077
+cd /data/xiaoai-bridge-edge || exit
+for pid in $(pidof xiaoai-bridge-edge); do
+    [ "$(readlink "/proc/$pid/exe")" = "$PWD/xiaoai-bridge-edge" ] && exit 0
+done
+ulimit -c 0
+exec ./xiaoai-bridge-edge </dev/null >/dev/null 2>&1
+EOF
+}
+
+boot_kind() {
+    if [ -L "$BOOT" ]; then
+        echo custom
+    elif [ ! -f "$BOOT" ]; then
+        echo missing
+    elif boot_script | cmp -s "$BOOT" -; then
+        echo current
+    elif legacy_boot_script | cmp -s "$BOOT" -; then
+        echo legacy
+    else
+        echo custom
+    fi
+}
+
+install_boot() {
+    case $(boot_kind) in
+    current)
+        [ -x "$BOOT" ] || chmod 700 "$BOOT"
+        return
+        ;;
+    custom)
+        # A custom script can survive uninstall even when the binary is gone.
+        if [ -n "$previous" ] || [ -L "$BOOT" ] || grep -Fq "$DIR" "$BOOT"; then
+            say "保留自定义的 ${BOOT}，请确认开机时会启动小爱桥"
+            return
+        fi
+        backup_client
+        ;;
+    esac
+    boot_script >"$BOOT.tmp"
+    chmod 700 "$BOOT.tmp"
+    mv "$BOOT.tmp" "$BOOT"
+}
+
+backup_client() {
+    # Usually the open-xiaoai client. Both would answer the same command.
+    [ -e "$DIR/init.client" ] || cp -p "$BOOT" "$DIR/init.client"
+    say "原来的开机脚本已备份到 $DIR/init.client"
+    for pid in $(pidof client || true); do
+        case $(readlink "/proc/$pid/exe") in
+        /data/open-xiaoai/*) kill "$pid" && say "已停止 open-xiaoai Client" ;;
+        esac
+    done
+}
 
 uninstall() {
     say "停止服务"
     stop
-    if ours; then
+    case $(boot_kind) in
+    current|legacy)
         backup=$DIR/init.client
         if [ -s "$backup" ]; then
             cp -p "$backup" "$BOOT.tmp"
@@ -135,9 +212,9 @@ uninstall() {
         else
             rm -f "$BOOT"
         fi
-    elif [ -f "$BOOT" ]; then
-        say "$BOOT 不是本程序写的，保持不变"
-    fi
+        ;;
+    custom) say "保留自定义的 ${BOOT}，请手动移除小爱桥启动命令" ;;
+    esac
     if [ "${1:-}" = --purge ]; then
         rm -rf "$DIR"
         say "已删除程序和全部设置"
@@ -202,7 +279,7 @@ case ${1:-} in
     [ -x "$BIN" ] || fail "还没有安装"
     login
     stop
-    start
+    start_bridge
     echo "新的用户名：$USERNAME"
     echo "新的密码：  $PASSWORD"
     exit
@@ -216,7 +293,7 @@ say "机型 ${model:-未知}，固件 ${rom:-未知}"
 if [ "$model" != LX06 ] && [ "${FORCE:-}" != 1 ]; then
     fail "目前只在 LX06 上验证过。愿意试用的话，加上 FORCE=1 重新运行，并欢迎反馈结果"
 fi
-grep -q "$BOOT" /etc/rc.local || fail "固件开机时不会执行 $BOOT，请先按 open-xiaoai 的教程刷机"
+grep -q "$BOOT" /etc/rc.local || fail "固件开机时不会执行 ${BOOT}，请先按 open-xiaoai 的教程刷机"
 command -v ubus >/dev/null || fail "找不到 ubus，这个固件不支持"
 
 check_listener
@@ -280,35 +357,11 @@ else
         fail "写入 /data 失败，已换回旧版"
     fi
 fi
-if [ -f "$BOOT" ] && ! ours; then
-    # Usually the open-xiaoai client. Both would answer the same command.
-    [ -e "$DIR/init.client" ] || cp -p "$BOOT" "$DIR/init.client"
-    say "原来的开机脚本已备份到 $DIR/init.client"
-    for pid in $(pidof client || true); do
-        case $(readlink "/proc/$pid/exe") in
-        /data/open-xiaoai/*) kill "$pid" && say "已停止 open-xiaoai Client" ;;
-        esac
-    done
-fi
-cat >"$BOOT.tmp" <<'EOF'
-#!/bin/sh
-# Started by /etc/rc.local. Written by the open-xiaoai-bridge installer.
-umask 077
-cd /data/xiaoai-bridge-edge || exit
-for pid in $(pidof xiaoai-bridge-edge); do
-    [ "$(readlink "/proc/$pid/exe")" = "$PWD/xiaoai-bridge-edge" ] || continue
-    # A left over audio process is not the program.
-    grep -q -- --aec-worker "/proc/$pid/cmdline" || exit 0
-done
-ulimit -c 0
-exec ./xiaoai-bridge-edge </dev/null >/dev/null 2>&1
-EOF
-chmod 700 "$BOOT.tmp"
-mv "$BOOT.tmp" "$BOOT"
+install_boot
 USERNAME=
 [ -s "$DIR/lan.json" ] || login
 sync
-start
+start_bridge
 
 if ! healthy "$tmp/$ASSET"; then
     if [ -n "$previous" ]; then

@@ -43,6 +43,66 @@ def wait(state):
     raise AssertionError(data)
 
 
+def check_boot(root):
+    script = Path(__file__).with_name("install.sh").read_text()
+    definitions = script.split('[ "$(id -u)"', 1)[0].replace("/data/", f"{root}/")
+    helpers = definitions + """
+pidof() { :; }
+stop() { :; }
+sync() { :; }
+previous=old
+"""
+
+    def run(command):
+        return subprocess.check_output(["sh", "-c", helpers + command], cwd=root, text=True)
+
+    directory = root / "xiaoai-bridge-edge"
+    directory.mkdir()
+    boot = root / "init.sh"
+    backup = directory / "init.client"
+    client = "#!/bin/sh\nexit 0\n"
+    boot.write_text(client)
+    run("previous=; install_boot")
+    assert backup.read_text() == client
+    current = boot.read_text()
+    assert "--aec-worker" in current and boot.stat().st_mode & 0o777 == 0o700
+    before = boot.stat()
+    run("install_boot")
+    assert boot.stat().st_ino == before.st_ino and boot.stat().st_mtime_ns == before.st_mtime_ns
+    run('legacy_boot_script >"$BOOT"; install_boot')
+    assert boot.read_text() == current
+    boot.unlink()
+    run("install_boot")
+    assert boot.read_text() == current
+
+    binary = directory / "xiaoai-bridge-edge"
+    binary.write_text("#!/bin/sh\ntouch started\n")
+    binary.chmod(0o700)
+    custom = f"touch {root}/unexpected\n" + current
+    boot.write_text(custom)
+    run("install_boot; start_bridge; wait")
+    assert boot.read_text() == custom and backup.read_text() == client
+    assert (directory / "started").exists() and not (root / "unexpected").exists()
+    run("uninstall; previous=; install_boot")
+    assert boot.read_text() == custom
+    boot.unlink()
+    boot.symlink_to(backup)
+    run("install_boot; uninstall")
+    assert boot.is_symlink() and backup.read_text() == client
+    boot.unlink()
+    boot.write_text(client)
+    run("install_boot")
+    assert boot.read_text() == client
+    boot.write_text(current)
+    run("uninstall; wait")
+    assert boot.read_text() == client
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    check_boot(Path(tmp).resolve())
+print("Installer startup script checks OK")
+
+
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     releases = root / "releases"
