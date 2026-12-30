@@ -130,6 +130,16 @@ fn own_checksum() -> Option<String> {
     )
 }
 
+/// Whether a build with this time would replace a newer one. A build without
+/// a time was made before times were recorded, so it is older than one with.
+fn older(latest: Option<u64>, own: Option<u64>) -> bool {
+    match (latest, own) {
+        (Some(latest), Some(own)) => latest < own,
+        (None, Some(_)) => true,
+        _ => false,
+    }
+}
+
 /// Compare this program with the latest build of the main branch.
 pub async fn check(h: HeaderMap, Json(request): Json<Request>) -> Result<Json<Value>, Error> {
     check_host(&h)?;
@@ -144,18 +154,27 @@ pub async fn check(h: HeaderMap, Json(request): Json<Request>) -> Result<Json<Va
             .await
             .ok()
             .flatten();
-        let latest = text(format!("{base}/edge-main/{ASSET}.version"))
-            .await
-            .map(|v| v.trim().chars().take(64).collect::<String>())
-            .filter(|v| !v.is_empty());
-        let available = own.is_none_or(|own| own != sum);
-        return Ok(Json(
-            json!({"version":status::VERSION,"latest":latest,"available":available}),
-        ));
+        // "main@1a2b3c4 1798600000"
+        let version = text(format!("{base}/edge-main/{ASSET}.version")).await;
+        let mut words = version.as_deref().unwrap_or_default().split_whitespace();
+        let latest = words.next().map(|v| v.chars().take(64).collect::<String>());
+        let time = words.next().and_then(|v| v.parse().ok());
+        let differs = own.is_none_or(|own| own != sum);
+        let older = differs && latest.is_some() && older(time, status::BUILD_TIME.parse().ok());
+        return Ok(Json(json!({
+            "version": status::VERSION,
+            "latest": latest,
+            "available": differs && !older,
+            "older": older,
+        })));
     }
     Err((
         StatusCode::BAD_GATEWAY,
-        "无法读取最新版本，请检查网络或换一个下载源",
+        match request.source {
+            Source::Gitee => "Gitee 上暂时没有可用的版本，可能正在同步，请改用“自动”",
+            Source::Github => "连不上 GitHub，请改用“自动”",
+            Source::Auto => "GitHub 和 Gitee 都读不到最新版本，请检查音箱的网络",
+        },
     ))
 }
 
@@ -194,4 +213,17 @@ pub async fn start(h: HeaderMap, Json(request): Json<Request>) -> Result<StatusC
         .map_err(failed)?;
     status::record("开始升级");
     Ok(StatusCode::ACCEPTED)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::older;
+    #[test]
+    fn never_goes_backwards() {
+        assert!(older(Some(1), Some(2)));
+        assert!(older(None, Some(2)));
+        assert!(!older(Some(2), Some(2)));
+        assert!(!older(Some(3), Some(2)));
+        assert!(!older(Some(1), None) && !older(None, None));
+    }
 }

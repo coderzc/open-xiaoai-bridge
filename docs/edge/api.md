@@ -66,7 +66,7 @@ curl -X POST http://音箱IP:9080/api/v1/user/tts \
 | 接口 | 用法 |
 |---|---|
 | GET /update | 当前版本 `version`、升级状态 `state`（idle、running、done、failed）和安装过程的最后几行 `log` |
-| POST /update/check | 返回 `latest`（最新版本号，可能为空）和 `available`。请求体 `{"source":"auto"}`，可选 auto、gitee、github |
+| POST /update/check | 返回 `latest`（下载源上的版本号，可能为空）、`available` 和 `older`（下载源上的版本比当前的旧，升级会被取消）。请求体 `{"source":"auto"}`，可选 auto、gitee、github |
 | POST /update | 升级到 `main` 的最新版，请求体同上。返回 202 后在后台进行，正在升级时返回 409 |
 
 升级时程序会重启，接口会短暂连不上，稍后重新读取 `state`。

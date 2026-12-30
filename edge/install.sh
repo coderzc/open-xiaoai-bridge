@@ -13,6 +13,7 @@
 #   VERSION                   see above
 #   DOWNLOAD_URL              a mirror folder, instead of SOURCE
 #   FORCE=1                   install on an untested speaker model
+#   ALLOW_DOWNGRADE=1         replace a newer program with the latest build
 set -eu
 umask 077
 
@@ -188,10 +189,25 @@ if [ -n "${1:-}" ]; then
     cp "$1" "$tmp/$ASSET"
 else
     say "下载 $VERSION"
-    download || fail "下载失败。可以在电脑上下载 $ASSET，传到音箱后运行：sh install.sh ./$ASSET"
+    hint=
+    [ "$SOURCE" = auto ] || hint="可以改用自动选择（SOURCE=auto）。"
+    download || fail "下载失败。${hint}也可以在电脑上下载 $ASSET，传到音箱后运行：sh install.sh ./$ASSET"
 fi
 chmod 700 "$tmp/$ASSET"
-new=$("$tmp/$ASSET" --version) || fail "程序无法在这台音箱上运行"
+# "name time". Builds from before the time was recorded print only the name.
+about=$("$tmp/$ASSET" --version) || fail "程序无法在这台音箱上运行"
+new=${about%% *}
+# Following main never goes backwards. A local file or a pinned version is a choice.
+if [ -z "${1:-}" ] && [ "$VERSION" = main ] && [ "${ALLOW_DOWNGRADE:-}" != 1 ] && [ -x "$BIN" ]; then
+    current=$("$BIN" --version)
+    was=${current#* }
+    time=${about#* }
+    [ "$was" != "$current" ] || was=0
+    [ "$time" != "$about" ] || time=0
+    if [ "$was" -gt "$time" ]; then
+        fail "下载源上的版本 $new 比当前的 ${current%% *} 旧，已取消。确实要换成它，加上 ALLOW_DOWNGRADE=1"
+    fi
+fi
 
 mkdir -p "$DIR"
 chmod 700 "$DIR"

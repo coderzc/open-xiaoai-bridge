@@ -89,7 +89,7 @@ jobs:
             refs/tags/*) name=${GITHUB_REF_NAME#edge-} ;;
             *) name=$GITHUB_REF_NAME ;;
           esac
-          echo "$name@${GITHUB_SHA::7}" > dist/xiaoai-bridge-edge-armv7.version
+          echo "$name@${GITHUB_SHA::7} $(git log -1 --format=%ct)" > dist/xiaoai-bridge-edge-armv7.version
       - uses: actions/upload-artifact@v4
         with:
           name: xiaoai-bridge-edge

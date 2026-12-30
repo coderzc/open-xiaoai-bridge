@@ -1026,7 +1026,7 @@ $('#checkUpdate').onclick=async()=>{
   const res=await updateRequest(updates+'/check')
   if(!res.ok)throw Error(await res.text())
   const data=await res.json()
-  out.textContent=data.available?'有新版本'+(data.latest?' '+data.latest:''):'已经是最新版本'
+  out.textContent=data.older?'下载源上的版本 '+data.latest+' 比当前的旧，不会降级':data.available?'有新版本'+(data.latest?' '+data.latest:''):'已经是最新版本'
  }catch(e){out.textContent=e.message||'检查失败'}
  finally{button.disabled=false}
 }
