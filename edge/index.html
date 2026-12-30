@@ -263,6 +263,10 @@ dialog::backdrop{background:#131a2a80}
 <label class="switch card"><input id="bargeIn" type="checkbox"><span>播报时可以直接开口打断<small>实验功能，仅 LX06。只在连续对话里生效，附近的说话声也可能打断。<em id="bargeStatus" style="font-style:normal"></em></small></span></label>
 </div>
 
+<div class="group">
+<div class="row"><h2>启动提示</h2></div>
+<label class="switch card"><input id="announce" type="checkbox"><span>启动好了说一声“小爱桥已启动”<small>开机、重启或升级后，能喊唤醒词时播报一次。</small></span></label>
+</div>
 </section>
 
 <section class="page catalog" id="agents" hidden>
@@ -1167,7 +1171,7 @@ function show(data){
  version=data.revision;original=data.settings;routing=JSON.parse(JSON.stringify(upgrade(original)));changes.clear();for(const item of routing.scripts)savedNames.set(item,item.name);active=Math.min(active,Math.max(0,routing.scripts.length-1))
  const {kws,services}=original
  loadServices(services,data.key_set?[...data.keys_set,'openai']:data.keys_set,data.key_refs||{})
- $('#listen').checked=kws.enabled;$('#bargeIn').checked=!!kws.barge_in;$('#mode').value=kws.detect_only?'test':'ask';$('#threshold').value=kws.threshold
+ $('#listen').checked=kws.enabled;$('#bargeIn').checked=!!kws.barge_in;$('#announce').checked=!kws.silent_start;$('#mode').value=kws.detect_only?'test':'ask';$('#threshold').value=kws.threshold
  $('#nativeMode').value=routing.native_continuous?'continuous':'single'
  $('#enabled').checked=original.enabled
  for(const k of ['base_url','model','timeout_secs'])$('#'+k).value=original[k]
@@ -1336,7 +1340,7 @@ function readSaved(data,removed){
   fresh.rules=oldRules;fresh.native_continuous=routing.native_continuous
   next.routing=itemVersion('routing')
  }else{
-  $('#listen').checked=updated.kws.enabled;$('#bargeIn').checked=!!updated.kws.barge_in;$('#mode').value=updated.kws.detect_only?'test':'ask';$('#threshold').value=updated.kws.threshold
+  $('#listen').checked=updated.kws.enabled;$('#bargeIn').checked=!!updated.kws.barge_in;$('#announce').checked=!updated.kws.silent_start;$('#mode').value=updated.kws.detect_only?'test':'ask';$('#threshold').value=updated.kws.threshold
   $('#nativeMode').value=fresh.native_continuous?'continuous':'single'
   $('#enabled').checked=updated.enabled
   for(const draft of dirtyScripts)for(const r of fresh.rules)if(r.target==='script:'+savedNames.get(draft))r.target='script:'+draft.name
@@ -1430,7 +1434,7 @@ async function submitSection(remove=false){
    statusText('规则引用了新脚本或新名称，请先到脚本库保存对应脚本',true);return
   }
   if(!upgradeAll)body.if_version=itemVersion('routing')
-  Object.assign(body,{enabled:$('#enabled').checked,kws:{...original.kws,enabled:$('#listen').checked,detect_only:$('#mode').value==='test',threshold:$('#threshold').valueAsNumber,barge_in:$('#bargeIn').checked},routing:{rules:routing.rules,native_continuous:!!routing.native_continuous}})
+  Object.assign(body,{enabled:$('#enabled').checked,kws:{...original.kws,enabled:$('#listen').checked,detect_only:$('#mode').value==='test',threshold:$('#threshold').valueAsNumber,barge_in:$('#bargeIn').checked,silent_start:!$('#announce').checked},routing:{rules:routing.rules,native_continuous:!!routing.native_continuous}})
  }
  if(isCatalog(section)||upgradeAll){
   const group=upgradeAll?null:groups.get(selectedService)

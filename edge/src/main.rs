@@ -347,6 +347,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     mute::reset();
     tokio::spawn(voice::listen(state.clone()));
     tokio::spawn(barge::supervise(state.clone()));
+    tokio::spawn(voice::announce(state.clone()));
     let router = Router::new()
         .route(
             "/api/v1/admin/agents/openai/history",

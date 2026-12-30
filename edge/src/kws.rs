@@ -31,6 +31,9 @@ pub struct Settings {
     /// while off so earlier versions can still read the configuration.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub barge_in: bool,
+    /// Do not say that the bridge is up after a start. Omitted while off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub silent_start: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -40,6 +43,7 @@ impl Default for Settings {
             words: vec!["小白小白".into(), "龙虾龙虾".into(), "你好小智".into()],
             threshold: 0.40,
             barge_in: false,
+            silent_start: false,
         }
     }
 }

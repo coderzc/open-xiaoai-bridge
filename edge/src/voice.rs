@@ -135,6 +135,39 @@ async fn play_phrase(mut c: Config, target: Target, text: &str) {
         super::status::failure("小爱播报命令失败")
     }
 }
+/// Say once that the bridge is up, when wake words can be used.
+pub async fn announce(state: Shared) {
+    // Only on a speaker: the phrase needs the firmware's voice.
+    if !std::path::Path::new(SPEAK_SCRIPT).exists() {
+        return;
+    }
+    // After a boot the network and the speech services take a while.
+    for _ in 0..180 {
+        sleep(Duration::from_secs(1)).await;
+        let c = state.lock().await.clone();
+        if !c.settings.enabled || c.settings.kws.silent_start {
+            return;
+        }
+        let info = super::kws::info();
+        let listening = !c.settings.kws.enabled || info["status"] == "监听中";
+        // Turning barge-in on restarts the native speech process.
+        let barge = info["barge"]["status"].as_str().unwrap_or_default();
+        let settled = !c.settings.kws.barge_in || !matches!(barge, "已关闭" | "正在启动");
+        if listening && settled && online() {
+            speak(c, Target::Native, "小爱桥已启动").await;
+            super::kws::cancel();
+            return;
+        }
+    }
+}
+/// Whether there is a default route.
+fn online() -> bool {
+    std::fs::read_to_string("/proc/net/route").is_ok_and(|table| {
+        table
+            .lines()
+            .any(|line| line.split_whitespace().nth(1) == Some("00000000"))
+    })
+}
 /// Who a wake word talks to. Routing ignores an empty sentence, so the word
 /// stands in for the question.
 fn wake_target(c: &Config, word: &str) -> Option<(Target, String)> {

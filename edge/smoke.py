@@ -334,6 +334,9 @@ fi
             else:
                 raise AssertionError(barge)
             # Omitted while off, so an earlier version can still read the file.
+            settings["kws"]["silent_start"] = True
+            assert config(dict(settings=settings, revision=config()["revision"]))["settings"]["kws"]["silent_start"] is True
+            del settings["kws"]["silent_start"]
             del settings["kws"]["barge_in"]
             assert "barge_in" not in config(dict(settings=settings, revision=config()["revision"]))["settings"]["kws"]
             time.sleep(0.35)
