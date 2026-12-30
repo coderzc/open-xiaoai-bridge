@@ -1,12 +1,30 @@
 <h1 align="center">Open-XiaoAI Bridge</h1>
 
-<p align="center">让小爱音箱接上你自己的 AI。</p>
+<p align="center">
+  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-edge-dea584?logo=rust&logoColor=white" alt="Rust" /></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.12+-3776ab?logo=python&logoColor=white" alt="Python 3.12+" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green" alt="MIT License" /></a>
+  <a href="https://github.com/coderzc/open-xiaoai-bridge/stargazers"><img src="https://img.shields.io/github/stars/coderzc/open-xiaoai-bridge?style=flat&logo=github" alt="GitHub Stars" /></a>
+  <a href="https://ghcr.io/coderzc/open-xiaoai-bridge"><img src="https://img.shields.io/badge/ghcr.io-open--xiaoai--bridge-2496ed?logo=docker&logoColor=white" alt="Docker Image" /></a>
+</p>
 
 <p align="center">
-  <a href="https://github.com/coderzc/open-xiaoai-bridge/releases"><strong>下载</strong></a> ·
-  <a href="docs/README.md">文档</a> ·
-  <a href="https://www.bilibili.com/video/BV1DHcBz1Ex7">演示 ①</a> ·
-  <a href="https://www.bilibili.com/video/BV1UQQSBHEvg">演示 ②</a>
+  <a href="#内置版"><img src="https://img.shields.io/badge/🎉_新功能-内置版：装进音箱就能用_|_网页设置_|_自定义唤醒词_|_连续对话_|_插话打断-f97316" alt="新功能：内置版" /></a>
+</p>
+
+<p align="center"><strong>小爱音箱与外部 AI 服务（T3 Code、OpenClaw、OpenAI 兼容服务、QwenPaw、小智 AI）的桥接器</strong></p>
+
+<p align="center">打破小爱音箱的封闭生态，灵活接入多种 AI 服务，提供 HTTP API 实现远程控制。</p>
+
+<p align="center">
+  <a href="https://www.bilibili.com/video/BV1DHcBz1Ex7">📺 演示 ①</a> ·
+  <a href="https://www.bilibili.com/video/BV1UQQSBHEvg">📺 演示 ②</a>
+</p>
+
+<p align="center">
+  <a href="#快速开始">🚀 快速开始</a> ·
+  <a href="docs/README.md">📖 文档</a> ·
+  <a href="https://github.com/coderzc/open-xiaoai-bridge/releases">📦 下载</a>
 </p>
 
 <p align="center">
