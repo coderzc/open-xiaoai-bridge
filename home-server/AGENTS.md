@@ -55,6 +55,7 @@ home-server/
 │       ├── python.rs              # Python 回调注册中心（HashMap）
 │       ├── macros.rs              # 辅助宏
 │       └── tts/                   # TTS 音频处理（流式、PCM 直通、MP3 解码）
+├── vendor/open-xiaoai/            # open-xiaoai crate 的 vendor 副本（native 的 path 依赖，见目录内 VENDORED.md）
 ├── app/openclaw/                  # OpenClaw 设备身份存储（Ed25519 密钥）
 ├── skills/xiaoai-tts/             # Agent 工具：通过 HTTP API 控制小爱播放
 └── tests/                         # 测试脚本
@@ -241,6 +242,8 @@ HTTP REST API 服务器（aiohttp），端口可配（默认 9092）。
 
 通过 maturin + PyO3 编译的 `open_xiaoai_server` Python 模块。
 
+依赖的 `open-xiaoai` crate 来自已归档的 [open-xiaoai](https://github.com/idootop/open-xiaoai) 项目，源码 vendor 在 `vendor/open-xiaoai/`（path 依赖，构建不需要访问外部 git 仓库），来源和更新方法见 `vendor/open-xiaoai/VENDORED.md`。
+
 | 文件 | 职责 |
 |------|------|
 | `lib.rs` | 模块入口：`on_output_data`, `start_server`, `stop/start_recording`, `stop/start_playing`, `run_shell` |
@@ -381,10 +384,10 @@ python3 tests/test_openclaw_live_connectivity.py
 
 ### 相关讨论
 
-- [open-xiaoai#36](https://github.com/idootop/open-xiaoai/issues/36) — 小爱 TTS 打断方案讨论
+- [open-xiaoai#36](../docs/open-xiaoai/issue-36.md) — 小爱 TTS 打断方案讨论（存档副本）
 
 ## 参考资源
 
 - 项目主页: https://github.com/coderzc/open-xiaoai-bridge
-- 刷机教程: https://github.com/idootop/open-xiaoai/blob/main/docs/flash.md
-- Client 端补丁: https://github.com/idootop/open-xiaoai/blob/main/packages/client-rust/README.md
+- 刷机教程: ../docs/open-xiaoai/flash.md（存档副本，原文见上游仓库）
+- Client 端补丁: ../docs/open-xiaoai/client-rust.md（存档副本，coderzc fork 的带补丁版本）
