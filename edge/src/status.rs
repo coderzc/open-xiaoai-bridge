@@ -65,8 +65,15 @@ pub async fn read(State(state): State<Shared>, h: HeaderMap) -> Result<Json<Valu
         .await
         .unwrap_or_default();
     let c = state.lock().await;
+    let t3_expires_at = c
+        .settings
+        .services
+        .t3
+        .enabled
+        .then(|| crate::t3::expires_at(c.key("t3")))
+        .flatten();
     Ok(Json(
-        json!({"version":VERSION,"system":system,"activity":ACTIVE.lock().unwrap().as_deref(),"last_error":last_error(),"kws":kws::info(),"revision":c.revision,"enabled":c.settings.enabled,"events":recent(),"follow_up":conversation(c.revision),"hits":stats()}),
+        json!({"version":VERSION,"system":system,"activity":ACTIVE.lock().unwrap().as_deref(),"last_error":last_error(),"kws":kws::info(),"revision":c.revision,"enabled":c.settings.enabled,"events":recent(),"follow_up":conversation(c.revision),"hits":stats(),"t3_expires_at":t3_expires_at}),
     ))
 }
 

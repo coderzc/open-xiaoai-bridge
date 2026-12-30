@@ -5,7 +5,7 @@ import asyncio
 from core.external_conversation import ExternalConversationController
 from core.ref import get_app, get_speaker
 from core.services.tts.router import TTSRouter
-from core.t3_code import display_name, run_voice_task
+from core.t3_code import T3AuthError, auth_failure_reply, display_name, run_voice_task
 from core.utils.config import ConfigManager
 from core.utils.logger import logger
 
@@ -57,6 +57,9 @@ class T3ConversationBackend:
             return await run_voice_task(text)
         except TimeoutError:
             return f"等待{display_name()}超时，请打开{display_name()}查看任务状态。"
+        except T3AuthError as exc:
+            logger.warning(f"{exc}; run `uv run python -m core.t3_code` to authorize again", module="T3 Code Conv")
+            return auth_failure_reply()
         except Exception as exc:
             logger.warning(f"Remote request failed: {type(exc).__name__}", module="T3 Code Conv")
             return f"暂时无法获取{display_name()}的回复，请打开任务线程查看。"

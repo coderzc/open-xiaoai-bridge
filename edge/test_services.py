@@ -227,7 +227,14 @@ async def test():
                 revision=(await (await client.get(variables_url)).json())["revision"],
                 name="T3_TOKEN", secret=True, value="wrong"))
             assert bad.status == 200, await bad.text()
-            assert await probe("agents/t3") == dict(ok=False, message="T3 拒绝了令牌，请检查密钥")
+            assert await probe("agents/t3") == dict(ok=False, message="T3 Code 的令牌无效或已过期，请重新获取并更换")
+            status_url = url.replace("/config", "/status")
+            assert (await (await client.get(status_url)).json())["t3_expires_at"] is None
+            claims = base64.urlsafe_b64encode(b'{"exp":1800000000000}').decode().rstrip("=")
+            renewed = await client.put(variables_url, json=dict(
+                revision=(await bad.json())["revision"], name="T3_TOKEN", secret=True, value=claims + ".sig"))
+            assert renewed.status == 200, await renewed.text()
+            assert (await (await client.get(status_url)).json())["t3_expires_at"] == 1800000000000
             assert (await (await client.get(url)).json()) == view
             update.update(revision=2, keys={}, key_refs={})
             services = update["settings"]["services"]

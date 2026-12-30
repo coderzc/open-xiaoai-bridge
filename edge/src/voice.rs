@@ -481,7 +481,7 @@ async fn dispatch(
         }
     } else if matches!(target, Target::Claw | Target::T3) {
         c.agent(target, &question).await.unwrap_or_else(|e| {
-            super::status::failure("对话服务请求失败");
+            super::status::failure(e);
             continuous = false;
             e.to_owned()
         })
