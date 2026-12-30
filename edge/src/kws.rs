@@ -40,7 +40,7 @@ impl Default for Settings {
         Self {
             enabled: false,
             detect_only: true,
-            words: vec!["小白小白".into(), "龙虾龙虾".into(), "你好小智".into()],
+            words: vec!["小白小白".into(), "龙虾龙虾".into(), "小黑小黑".into()],
             threshold: 0.40,
             barge_in: false,
             silent_start: false,

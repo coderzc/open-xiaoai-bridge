@@ -18,7 +18,7 @@
 <h2 align="center">让小爱音箱接上你自己的 AI</h2>
 
 <p align="center">
-  打破小爱音箱的封闭生态，接入 T3 Code、OpenClaw、OpenAI 兼容服务、QwenPaw 和小智 AI。<br />
+  打破小爱音箱的封闭生态，接入 T3 Code、OpenClaw、OpenAI 兼容服务等。<br />
   装进音箱或跑在 NAS 上，用唤醒词叫出不同的 Agent，也可以通过 HTTP API 远程控制。
 </p>
 
@@ -36,7 +36,7 @@
   <img src="docs/images/edge-ui.png" width="100%" alt="内置版的手机设置页面：左边是说的话，右边是交给谁处理" />
 </p>
 
-对音箱说「小白小白」，接电话的是你的 T3 Code；说「龙虾龙虾」，换成 OpenClaw；说「我回来了」，运行一段你写的脚本。没有交代过的话，小爱照常回答。
+对音箱说「小白小白」，接电话的是你的 T3 Code；说「龙虾龙虾」，换成 OpenClaw；说「小黑小黑」，换成走 OpenAI 兼容接口的 Agent harness（例如 Hermes Agent）；说「我回来了」，运行一段你写的脚本。没有交代过的话，小爱照常回答。
 
 ## 选一个版本
 
