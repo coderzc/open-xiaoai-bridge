@@ -29,6 +29,7 @@ fn fields(id: &str) -> &'static [&'static str] {
     match id {
         "openai" => &[
             "history_turns",
+            "openai_session_key",
             "openai.tts",
             "openai.speaker",
             "openai.speed",

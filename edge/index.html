@@ -510,6 +510,8 @@ for(const key of ['t3','claw']){
 }
 more('chatToken','chat-more')
 const historyTurns=field('chat-more','history_turns','记住最近几轮对话（0–20）','number')
+const chatSession=field('chat-more','openai_session_key','会话标识（可选，用于 Hermes 长期记忆）')
+chatSession.placeholder='例如：xiaoai-speaker';chatSession.maxLength=256
 historyTurns.required=true;historyTurns.min=0;historyTurns.max=20;historyTurns.step=1
 $('#chat-more').insertAdjacentHTML('beforeend','<label>最长等回复多少秒<input id="timeout_secs" required type="number" min="3" max="120"></label>')
 $('#chat-more').append(element('p','连续对话的内容以明文存在音箱上，所有人共用。换地址、模型或密钥时会清空。'))

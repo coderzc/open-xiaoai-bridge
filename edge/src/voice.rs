@@ -57,6 +57,9 @@ async fn answer(c: &Config, question: &str, history: &[Value]) -> Option<String>
     if !c.key("openai").is_empty() {
         request = request.bearer_auth(c.key("openai"))
     }
+    if !s.services.openai_session_key.is_empty() {
+        request = request.header("X-Hermes-Session-Key", &s.services.openai_session_key)
+    }
     let mut messages =
         vec![json!({"role":"system","content":"请用适合音箱朗读的简短中文回答，限 150 字。"})];
     messages.extend_from_slice(history);
