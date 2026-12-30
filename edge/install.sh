@@ -108,7 +108,8 @@ healthy() {
     i=0
     until socket=$(listener) && [ -n "$socket" ] &&
         pid=$(owner "$socket") &&
-        curl -fs -o /dev/null -m 3 http://127.0.0.1:9093/ &&
+        code=$(curl -s -o /dev/null -m 3 -w '%{http_code}' http://127.0.0.1:9093/) &&
+        { [ "$code" = 200 ] || [ "$code" = 401 ]; } &&
         cmp -s "/proc/$pid/exe" "$1"; do
         i=$((i + 1))
         [ $i -le 20 ] || return 1

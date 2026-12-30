@@ -214,7 +214,7 @@ def check_installer(root):
     helpers += """
 BIN=$(pwd -P)/installed
 pidof() { echo 42; }
-curl() { return 0; }
+curl() { echo 200; }
 sleep() { :; }
 stop() { :; }
 """
@@ -244,7 +244,9 @@ stop() { :; }
     assert "未释放" in run("stop_for_install", False)
     run("healthy candidate", False)
     run("healthy installed", True)
-    run("curl() { return 22; }; healthy installed", False)
+    run("curl() { echo 401; }; healthy installed", True)
+    run("curl() { echo 500; }; healthy installed", False)
+    run("curl() { echo 200; return 28; }; healthy installed", False)
     (proc / "fd/3").unlink()
     (proc / "fd/3").symlink_to("socket:[456]")
     run("healthy installed", False)
