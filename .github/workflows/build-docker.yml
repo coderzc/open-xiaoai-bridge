@@ -3,6 +3,7 @@ name: Build and Push Open-XiaoAI Bridge Docker Image
 on:
   push:
     branches: [ main ]
+    paths: [ 'home-server/**', '.github/workflows/build-docker.yml' ]
   workflow_dispatch:
 
 env:
@@ -47,8 +48,7 @@ jobs:
         id: build
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: ./Dockerfile
+          context: ./home-server
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
           outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true

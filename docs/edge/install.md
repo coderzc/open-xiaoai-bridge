@@ -1,0 +1,109 @@
+# 安装内置版
+
+## 前提
+
+- 音箱型号是 **LX06**（小爱音箱 Pro）。只在固件 1.88.206 上完整验证过，其他机型见[在其他机型上试用](#在其他机型上试用)。
+- 音箱已经按 [open-xiaoai 的教程](https://github.com/idootop/open-xiaoai/blob/main/docs/flash.md)刷机，能用 SSH 登录。
+- 音箱和你的手机、电脑在同一个局域网（IP 前三段相同）。
+
+不需要电脑一直开着，也不需要在音箱上安装其他东西。
+
+> 如果音箱上装过 open-xiaoai 的 Client（家庭服务器版在用），安装后它会停止运行，开机脚本会先备份，卸载时恢复。
+
+## 安装
+
+1. 登录音箱。把 `音箱IP` 换成实际地址：
+
+   ```sh
+   ssh -o HostKeyAlgorithms=+ssh-rsa root@音箱IP
+   ```
+
+2. 在音箱上运行：
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/coderzc/open-xiaoai-bridge/main/edge/install.sh | sh
+   ```
+
+3. 看到下面的内容就是装好了：
+
+   ```text
+   安装完成：main@1a2b3c4
+     网页    http://192.168.1.20:9080/
+     用户名  admin
+     密码    ＊＊＊＊＊＊＊＊＊＊＊＊
+   ```
+
+   密码只显示这一次，请记下来。
+
+4. 用手机或电脑打开网页，登录后在「Agent 提供方」填写连接信息，再到「语音指令」分配唤醒词。下一步看[语音指令](voice-commands.md)。
+
+### 音箱下载不了文件
+
+在电脑上从 [Releases](https://github.com/coderzc/open-xiaoai-bridge/releases) 下载 `xiaoai-bridge-edge-armv7` 和 `install.sh`，传到音箱再安装：
+
+```sh
+scp -O -o HostKeyAlgorithms=+ssh-rsa xiaoai-bridge-edge-armv7 install.sh root@音箱IP:/tmp/
+ssh -o HostKeyAlgorithms=+ssh-rsa root@音箱IP 'cd /tmp && sh install.sh ./xiaoai-bridge-edge-armv7; rm -f /tmp/xiaoai-bridge-edge-armv7 /tmp/install.sh'
+```
+
+也可以用 `DOWNLOAD_URL` 指定镜像地址，该地址下要有 `xiaoai-bridge-edge-armv7` 和 `xiaoai-bridge-edge-armv7.sha256` 两个文件。
+
+## 版本号
+
+网页的「设备 → 状态 → 排查信息」里能看到版本号，格式是「分支@提交」，例如 `main@1a2b3c4`，正式版是 `v0.1.0@1a2b3c4`。本地编译且有未提交改动时，后面带 `-local` 和编译时间，例如 `main@1a2b3c4-local.1230-1805`（12 月 30 日 18:05）。反馈问题时请附上它。
+
+## 升级
+
+重新运行一遍安装命令。设置、密码和对话历史都会保留。
+
+默认装的是 `main` 分支的最新版：代码每次更新后自动测试、编译，测试通过才会发布。
+
+想固定在某个正式版本，或者最新版有问题要退回去，指定版本号：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/coderzc/open-xiaoai-bridge/main/edge/install.sh | VERSION=0.1.0 sh
+```
+
+## 忘记密码
+
+登录音箱后运行，会生成新密码：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/coderzc/open-xiaoai-bridge/main/edge/install.sh | sh -s -- --new-login
+```
+
+记得密码、只想换一个的话，在网页的「设备 → 登录与令牌」里修改。
+
+## 卸载
+
+```sh
+# 恢复安装前的开机脚本，保留设置
+curl -fsSL https://raw.githubusercontent.com/coderzc/open-xiaoai-bridge/main/edge/install.sh | sh -s -- --uninstall
+
+# 同时删除全部设置
+curl -fsSL https://raw.githubusercontent.com/coderzc/open-xiaoai-bridge/main/edge/install.sh | sh -s -- --uninstall --purge
+```
+
+## 在其他机型上试用
+
+安装脚本遇到 LX06 以外的机型会停下。愿意试用的话加上 `FORCE=1`：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/coderzc/open-xiaoai-bridge/main/edge/install.sh | FORCE=1 sh
+```
+
+已知的限制：
+
+- 插话打断只支持 LX06，在其他机型上不会启动。
+- 屏蔽小爱自己回答的功能依赖固件，可能出现小爱和 Agent 都说话的情况。
+
+不管成功与否，都欢迎在 [Issues](https://github.com/coderzc/open-xiaoai-bridge/issues) 里告诉我们机型、固件版本和现象。安装脚本第一行会显示前两项。
+
+## 安装脚本改了什么
+
+| 位置 | 内容 |
+|---|---|
+| `/data/xiaoai-bridge-edge/` | 程序和全部设置，权限 0700 |
+| `/data/init.sh` | 开机启动脚本。原文件备份为 `/data/xiaoai-bridge-edge/init.client` |
+
+不修改系统分区。

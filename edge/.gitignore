@@ -1,0 +1,15 @@
+!Cargo.lock
+
+edge-config.json*
+/assets/*
+!/assets/cues/
+/openclaw-device.pk8*
+/t3-threads.*
+
+/lan.json*
+/access.txt
+/speaker.pem
+/lan-http.enabled
+/api-tokens.json*
+
+/openai-history.json*

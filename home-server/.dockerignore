@@ -4,7 +4,7 @@
 
 # Python
 .venv
-__pycache__
+**/__pycache__
 *.pyc
 *.pyo
 *.egg-info
@@ -32,6 +32,10 @@ core/models/
 
 # Documentation
 docs/
+skills/
+tests/
+local_test/
+output/
 *.md
 
 # GitHub
