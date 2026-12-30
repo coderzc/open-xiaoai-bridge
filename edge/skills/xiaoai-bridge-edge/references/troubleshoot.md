@@ -33,6 +33,7 @@ api "$A/status"
 | `kws.count`、`kws.last` | 听到唤醒词的次数和上次的词 |
 | `kws.barge.status` | 插话打断的状态 |
 | `last_error` | 最近一次失败，`age` 是秒数 |
+| `t3_expires_at` | T3 Code 令牌的到期时间，`null` 表示没启用或读不出来 |
 | `events` | 最近 32 条处理记录，重启后清空 |
 | `hits` | 每条规则命中过几次 |
 
@@ -53,7 +54,7 @@ api "$A/status"
 
 **Agent 不回答或提示出错**
 
-看 `last_error` 和 `events`，再用 `GET /agents/{id}` 检查地址（不能是 `127.0.0.1`）、`key_ref` 和 `key_set`。`POST /agents/{id}/test` 会给出具体原因，T3 Code 和 OpenClaw 只做认证握手。OpenClaw 第一次连接可能要在网关上批准设备。T3 Code 的令牌不会自动续期。
+看 `last_error` 和 `events`，再用 `GET /agents/{id}` 检查地址（不能是 `127.0.0.1`）、`key_ref` 和 `key_set`。`POST /agents/{id}/test` 会给出具体原因，T3 Code 和 OpenClaw 只做认证握手。OpenClaw 第一次连接可能要在网关上批准设备。T3 Code 的令牌 30 天到期，不会自动续期，提示令牌无效或已过期时要重新获取并更换。
 
 **声音不对或变成了小爱原声**
 

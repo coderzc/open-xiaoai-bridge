@@ -2,13 +2,54 @@ use super::{
     services::{client, Result},
     Config,
 };
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use reqwest::header::HeaderValue;
 use serde_json::{json, Value};
+use std::{
+    sync::Mutex,
+    time::{Instant, SystemTime, UNIX_EPOCH},
+};
 use tokio::{
     fs,
     time::{sleep, Duration},
 };
 use uuid::Uuid;
+
+const DAY: u64 = 86_400_000;
+static LAST_NOTICE: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Expiry in Unix milliseconds. T3 Code tokens start with base64url JSON claims.
+/// That is not a public format, so an unreadable token only means "unknown".
+pub fn expires_at(token: &str) -> Option<u64> {
+    let claims = URL_SAFE_NO_PAD.decode(token.split('.').next()?).ok()?;
+    serde_json::from_slice::<Value>(&claims).ok()?["exp"].as_u64()
+}
+/// Spoken reminder for the last three days before the token expires.
+fn reminder(expires_at: u64, now: u64) -> Option<String> {
+    let left = expires_at
+        .checked_sub(now)
+        .filter(|v| (1..=3 * DAY).contains(v))?;
+    let left = match left / DAY {
+        0 => "将在一天内到期".into(),
+        days => format!("还有{days}天到期"),
+    };
+    Some(format!("另外，T3 Code 的令牌{left}，请及时更换。"))
+}
+/// The reminder, at most once a day.
+fn notice(token: &str) -> String {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64);
+    let Some(text) = expires_at(token).and_then(|at| reminder(at, now)) else {
+        return String::new();
+    };
+    let mut last = LAST_NOTICE.lock().unwrap();
+    if last.is_some_and(|t| t.elapsed() < Duration::from_millis(DAY)) {
+        return String::new();
+    }
+    *last = Some(Instant::now());
+    text
+}
 
 struct Mcp<'a> {
     cfg: &'a Config,
@@ -61,7 +102,7 @@ impl Mcp<'_> {
         }
         let mut res = req.send().await.map_err(|_| "无法连接 T3")?;
         if matches!(res.status().as_u16(), 401 | 403) {
-            return Err("T3 拒绝了令牌，请检查密钥");
+            return Err("T3 Code 的令牌无效或已过期，请重新获取并更换");
         }
         if !res.status().is_success() {
             return Err("T3 请求失败，请检查地址和授权");
@@ -207,11 +248,14 @@ pub async fn run(c: &Config, text: &str) -> Result<String> {
             return Ok("T3 正在等待确认，请打开任务线程。".into());
         }
         if result["status"] == "completed" {
-            return Ok(result["output"]["summary"]
+            let summary = result["output"]["summary"]
                 .as_str()
                 .filter(|s| !s.trim().is_empty())
-                .unwrap_or("T3 任务已完成，请打开线程查看结果。")
-                .into());
+                .unwrap_or("T3 任务已完成，请打开线程查看结果。");
+            let notice = notice(c.key("t3"));
+            // Replies are cut at 300 characters, which must not drop the reminder.
+            let room = 300 - notice.chars().count();
+            return Ok(summary.chars().take(room).collect::<String>() + &notice);
         }
         if result["timedOut"] != true {
             return Err("T3 任务未完成，请查看线程");
@@ -223,6 +267,25 @@ pub async fn run(c: &Config, text: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn token_expiry() {
+        let token = URL_SAFE_NO_PAD.encode(r#"{"kind":"session","exp":1800000000000}"#);
+        assert_eq!(
+            expires_at(&format!("{token}.signature")),
+            Some(1_800_000_000_000)
+        );
+        for unknown in ["", "test-t3", "e30.signature"] {
+            assert_eq!(expires_at(unknown), None);
+        }
+        let now = 1_800_000_000_000;
+        assert!(reminder(now + 5 * DAY / 2, now)
+            .unwrap()
+            .contains("还有2天到期"));
+        assert!(reminder(now + DAY / 2, now).unwrap().contains("一天内"));
+        for silent in [now + 4 * DAY, now, now - DAY] {
+            assert!(reminder(silent, now).is_none());
+        }
+    }
     #[test]
     fn sse_matching() {
         let events = b": ping\r\n\r\ndata: {\"id\":1}\r\n\r\ndata: {\"id\":2}\r\n\r\n";

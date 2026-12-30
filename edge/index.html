@@ -596,9 +596,14 @@ function problems(system,kws){
  if(!['已就绪','已关闭'].includes(kws.barge.status)&&!kws.barge.status.startsWith('正在'))list.push('插话打断用不了：'+kws.barge.status)
  return list
 }
+const T3_WARN=3*86400000
+function tokenProblem(at){
+ if(!at||at-Date.now()>T3_WARN)return []
+ return [at<=Date.now()?'T3 Code 的令牌已过期，请更换':'T3 Code 的令牌将在 '+new Date(at).toLocaleString('zh-CN',{month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'})+' 到期，请及时更换']
+}
 const ago=s=>s<60?'刚刚':s<3600?Math.floor(s/60)+' 分钟前':Math.floor(s/3600)+' 小时前'
 function renderHealth(data){
- const {system,enabled,revision,kws,events}=data,bad=problems(system,kws)
+ const {system,enabled,revision,kws,events}=data,bad=[...problems(system,kws),...tokenProblem(data.t3_expires_at)]
  $('#verdict').className=bad.length?'bad':''
  $('#headline').textContent=bad.length?'有问题需要看一下':enabled?'一切正常':'语音接管已停用'
  $('#doing').textContent=bad.length?bad.join('；')
@@ -609,7 +614,7 @@ function renderHealth(data){
  $('#deviceVersion').textContent='版本 '+data.version+' · 配置第 '+revision+' 版'
  const process=v=>v==null?'未知':v?'运行中':'未运行'
  const stats=$('#stats');stats.replaceChildren()
- for(const [label,value] of [['小爱识别进程',process(system?.aivs)],['小爱播报进程',process(system?.brain)],['自定义唤醒',kws.status],['插话打断',kws.barge.status],['麦克风',kws.audio_recent?'有声音数据':'暂无数据'],['可用内存',system?.available_kib!=null?(system.available_kib/1024).toFixed(1)+' MiB':'未知']]){
+ for(const [label,value] of [['小爱识别进程',process(system?.aivs)],['小爱播报进程',process(system?.brain)],['自定义唤醒',kws.status],['插话打断',kws.barge.status],['麦克风',kws.audio_recent?'有声音数据':'暂无数据'],['可用内存',system?.available_kib!=null?(system.available_kib/1024).toFixed(1)+' MiB':'未知'],...(data.t3_expires_at?[['T3 Code 令牌到期',new Date(data.t3_expires_at).toLocaleDateString('zh-CN')]]:[])]){
   const cell=element('div');cell.append(element('span',label),element('b',value))
   stats.append(cell)
  }

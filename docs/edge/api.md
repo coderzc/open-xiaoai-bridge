@@ -53,7 +53,7 @@ curl -X POST http://音箱IP:9080/api/v1/user/tts \
 | GET、PUT /agents/{id} | openai、t3、claw 分别管理连接、超时、回复播报方式、音色和语速。OpenAI 使用 timeout_secs（3–120 秒），T3 Code 使用 t3_timeout，OpenClaw 使用 claw_timeout（均为 5–1800 秒）。旧 agent_timeout 在升级时作为后两项的初始值 |
 | GET、PUT /tts/{id} | general 管理默认播报。speech、mlx、doubao 管理语音提供方。reply-script 管理脚本共用的播报方式、音色和语速 |
 | POST /agents/{id}/test、POST /tts/{id}/test | 用已保存的设置和密钥实际测试，返回 ok 与 message。T3 Code 和 OpenClaw 只做认证握手，不创建任务；OpenAI 问答发送一次最短的对话请求；TTS 合成一句话并在音箱上播放。OpenAI 和云端 TTS 可能按次计费 |
-| GET /status | 系统进程、可用内存、最近三秒是否采集到音频、当前任务、连续追问目标、最近异常和运行记录。进程存在不能证明可正常识别或播报 |
+| GET /status | 系统进程、可用内存、最近三秒是否采集到音频、当前任务、连续追问目标、最近异常和运行记录。启用 T3 Code 且能读出令牌到期时间时，`t3_expires_at` 是毫秒时间戳，否则为 null。进程存在不能证明可正常识别或播报 |
 | GET /events | 最近 32 条处理事件和规则命中统计，保存在内存中，重启清空，不记录问句或回复 |
 | GET /variables | references 和 services 显示已保存的引用。直接引用如 `env.ROOM`、`secrets["HA_TOKEN"]` 会列为使用处，删除前供调用方提示用户。静态扫描可能包含字符串或注释，也可能遗漏动态访问。旧局部变量优先，可在脚本页移除覆盖后保存 |
 
