@@ -108,3 +108,15 @@ api -X PUT -d '{"revision":0,"name":"ROOM","secret":false,"value":"客厅"}' "$A
 - `GET /tokens`：`revision`，以及 `admin`、`user` 是否已启用。
 - `PUT /tokens`：`{"revision":0,"role":"user","revoke":false}`。生成时返回一次 `token`，要直接写进文件，不能出现在输出里。
 - `PUT /password`：请让用户在网页上改。
+
+## 升级音箱上的程序
+
+升级会让语音功能中断几十秒，用户明确要求了才做。
+
+```sh
+api "$A/update"                                                   # 当前版本和状态
+api -X POST -d '{"source":"auto"}' "$A/update/check"              # 有没有新版本
+api -X POST -d '{"source":"auto"}' "$A/update"                    # 开始升级
+```
+
+`source` 可选 `auto`、`gitee`、`github`。开始后每隔几秒读一次 `GET /update`，程序重启期间会连不上，继续重试。`state` 为 `done` 且 `version` 变了才算升级成功；`failed` 时看 `log`，原版本仍在使用。下载可能要几分钟。返回 404 说明音箱上的版本还没有这个功能，让用户 SSH 重跑一次安装命令。

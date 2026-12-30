@@ -70,7 +70,7 @@ SSH 登录音箱，运行：
 curl -fsSL https://raw.githubusercontent.com/coderzc/open-xiaoai-bridge/main/edge/install.sh | sh
 ```
 
-结束后会显示网页地址、用户名和密码。打开网页，填好 Agent 的连接信息，给它起个唤醒词就能用了。打不开 GitHub、升级和卸载见[安装文档](docs/edge/install.md)。
+在国内也可以用 `https://gitee.com/coderzc/open-xiaoai-bridge/raw/main/edge/install.sh`。结束后会显示网页地址、用户名和密码。打开网页，填好 Agent 的连接信息，给它起个唤醒词就能用了。打不开 GitHub、升级和卸载见[安装文档](docs/edge/install.md)。
 
 也可以把下面这句话发给你的 AI Agent，让它来装：
 

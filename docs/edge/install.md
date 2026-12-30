@@ -24,7 +24,13 @@
    curl -fsSL https://raw.githubusercontent.com/coderzc/open-xiaoai-bridge/main/edge/install.sh | sh
    ```
 
-   音箱从 GitHub 下载可能很慢，几分钟没有新输出也是正常的，请等它跑完。
+   连不上 GitHub 或下载脚本很慢时，换成 Gitee 上的地址：
+
+   ```sh
+   curl -fsSL https://gitee.com/coderzc/open-xiaoai-bridge/raw/main/edge/install.sh | sh
+   ```
+
+   从 GitHub 下载可能很慢，几分钟没有新输出也是正常的，请等它跑完。
 
 3. 看到下面的内容就是装好了：
 
@@ -48,7 +54,7 @@ scp -O -o HostKeyAlgorithms=+ssh-rsa xiaoai-bridge-edge-armv7 install.sh root@�
 ssh -o HostKeyAlgorithms=+ssh-rsa root@音箱IP 'cd /tmp && sh install.sh ./xiaoai-bridge-edge-armv7; rm -f /tmp/xiaoai-bridge-edge-armv7 /tmp/install.sh'
 ```
 
-也可以用 `DOWNLOAD_URL` 指定镜像地址，该地址下要有 `xiaoai-bridge-edge-armv7` 和 `xiaoai-bridge-edge-armv7.sha256` 两个文件。
+也可以用 `DOWNLOAD_URL` 指定自己的镜像目录，该地址下要有 `xiaoai-bridge-edge-armv7` 和 `xiaoai-bridge-edge-armv7.sha256` 两个文件。
 
 ## 版本号
 
@@ -56,7 +62,7 @@ ssh -o HostKeyAlgorithms=+ssh-rsa root@音箱IP 'cd /tmp && sh install.sh ./xiao
 
 ## 升级
 
-重新运行一遍安装命令。设置、密码和对话历史都会保留。
+在网页打开「设备 → 状态 → 版本与升级」，点「检查更新」，有新版本再点「升级到最新版」。也可以 SSH 登录音箱重新运行一遍安装命令。两种方式都保留设置、密码和对话历史，新版本起不来时自动换回旧版。
 
 默认装的是 `main` 分支的最新版：代码每次更新后自动测试、编译，测试通过才会发布。
 
@@ -65,6 +71,18 @@ ssh -o HostKeyAlgorithms=+ssh-rsa root@音箱IP 'cd /tmp && sh install.sh ./xiao
 ```sh
 curl -fsSL https://raw.githubusercontent.com/coderzc/open-xiaoai-bridge/main/edge/install.sh | VERSION=0.1.0 sh
 ```
+
+## 下载源
+
+安装包在 GitHub 和 Gitee 上各有一份。默认「自动」：以 GitHub 上的校验值判断哪个是最新版，优先从 Gitee 下载；Gitee 还没跟上或下载失败时改从 GitHub 下载。GitHub 连不上时只用 Gitee。
+
+用 `SOURCE` 指定来源，可选 `auto`、`gitee`、`github`：
+
+```sh
+curl -fsSL https://gitee.com/coderzc/open-xiaoai-bridge/raw/main/edge/install.sh | SOURCE=gitee sh
+```
+
+Gitee 上的版本由定时任务同步，可能比 GitHub 晚一段时间。
 
 ## 忘记密码
 

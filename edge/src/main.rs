@@ -32,6 +32,7 @@ mod storage;
 mod t3;
 mod tokens;
 mod tts;
+mod update;
 mod user;
 mod variables;
 mod voice;
@@ -333,6 +334,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Recover from a run that stopped with the switch on.
     asr::disarm();
     mute::reset();
+    barge::remove_orphans();
     tokio::spawn(voice::listen(state.clone()));
     tokio::spawn(barge::supervise(state.clone()));
     tokio::spawn(voice::announce(state.clone()));
@@ -429,6 +431,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .route("/api/v1/admin/tokens", get(tokens::read).put(tokens::write))
         .route("/api/v1/admin/password", axum::routing::put(lan::password))
+        .route(
+            "/api/v1/admin/update",
+            get(update::read).post(update::start),
+        )
+        .route(
+            "/api/v1/admin/update/check",
+            axum::routing::post(update::check),
+        )
         .nest("/api/v1/user", user::router())
         .layer(axum::middleware::from_fn(sections::json_errors))
         .layer(DefaultBodyLimit::max(65536))
