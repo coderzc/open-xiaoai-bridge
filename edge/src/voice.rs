@@ -60,6 +60,9 @@ async fn answer(c: &Config, question: &str, history: &[Value]) -> Option<String>
     if !s.services.openai_session_key.is_empty() {
         request = request.header("X-Hermes-Session-Key", &s.services.openai_session_key)
     }
+    if !s.services.openai_session_id.is_empty() {
+        request = request.header("X-Hermes-Session-Id", &s.services.openai_session_id)
+    }
     let mut messages =
         vec![json!({"role":"system","content":"请用适合音箱朗读的简短中文回答，限 150 字。"})];
     messages.extend_from_slice(history);
@@ -501,7 +504,7 @@ async fn dispatch(
     if continuous
         && target == Target::Default
         && selected.is_none()
-        && c.settings.services.history_turns > 0
+        && c.settings.services.local_turns() > 0
     {
         super::history::remember(
             state.clone(),

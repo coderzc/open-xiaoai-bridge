@@ -76,6 +76,9 @@ pub struct Services {
     pub session_key: String,
     /// Sent as `X-Hermes-Session-Key` with OpenAI-compatible chats. Empty sends nothing.
     pub openai_session_key: String,
+    /// Sent as `X-Hermes-Session-Id`. The server then keeps the conversation,
+    /// so none is stored or sent from here.
+    pub openai_session_id: String,
     pub tts: Speech,
     pub speech_url: String,
     pub speech_model: String,
@@ -121,6 +124,7 @@ impl Default for Services {
             gateway: String::new(),
             session_key: "agent:main:main".into(),
             openai_session_key: String::new(),
+            openai_session_id: String::new(),
             tts: Speech::Xiaoai,
             speech_url: "https://api.openai.com/v1".into(),
             speech_model: "tts-1".into(),
@@ -139,6 +143,16 @@ impl Default for Services {
             t3_timeout: 300,
             claw_timeout: 300,
             agent_timeout: None,
+        }
+    }
+}
+impl Services {
+    /// Turns of OpenAI history to keep and send from here.
+    pub fn local_turns(&self) -> u8 {
+        if self.openai_session_id.is_empty() {
+            self.history_turns
+        } else {
+            0
         }
     }
 }
@@ -331,6 +345,16 @@ impl Services {
                 .all(|b| b.is_ascii_graphic())
         {
             return Err("会话标识最多 256 个字符，只能用英文字母、数字和符号，不能含空格");
+        }
+        // Hermes uses the ID in file names and rejects anything path-like.
+        if self.openai_session_id.len() > 256
+            || self.openai_session_id.contains("..")
+            || !self
+                .openai_session_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+        {
+            return Err("对话 ID 最多 256 个字符，只能用英文字母、数字、-、_ 和 .，不能有连续的点");
         }
         if !(5..=1800).contains(&self.t3_timeout) {
             return Err("T3 Code 超时需在 5–1800 秒之间");
