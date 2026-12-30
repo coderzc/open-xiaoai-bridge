@@ -44,7 +44,7 @@ rustup target add armv7-unknown-linux-musleabihf
 打正式版本：
 
 1. 修改 `Cargo.toml` 的版本，运行 `cargo build` 更新 `Cargo.lock`。
-2. 在根目录 `CHANGELOG.md` 写更新内容。
-3. 合并后打标签 `edge-v版本号` 并推送，GitHub Actions 会测试、编译并发布。
+2. 合并后打标签 `edge-v版本号` 并推送，GitHub Actions 会测试、编译并发布。
+3. 版本说明由 GitHub 按合并的 PR 生成，需要时在 Release 页面上补充。
 
-内置版的标签以 `edge-v` 开头，`v` 开头的标签属于家庭服务器版。两边版本号各自递增。GitHub 首页的 “Latest” 只给内置版的正式版本，更新内容第一行要写明支持的机型。
+内置版的标签以 `edge-v` 开头，`v` 开头的标签属于家庭服务器版。两边版本号各自递增。GitHub 首页的 “Latest” 只给内置版的正式版本，发布说明开头的支持机型写在 `.github/workflows/edge.yml` 里，支持范围变化时修改。

@@ -97,21 +97,22 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: xiaoai-edge
           path: dist
-      - name: Extract release notes
+      - name: Name the release
         working-directory: .
-        run: |
-          awk -v tag="$GITHUB_REF_NAME" '/^## / { on = ($2 == tag); next } on' CHANGELOG.md > notes.md
-          [ -s notes.md ]
-          echo "TITLE=内置版 ${GITHUB_REF_NAME#edge-}" >> "$GITHUB_ENV"
+        run: echo "TITLE=内置版 ${GITHUB_REF_NAME#edge-}" >> "$GITHUB_ENV"
       - uses: softprops/action-gh-release@v2
         with:
           name: ${{ env.TITLE }}
-          body_path: notes.md
+          # GitHub appends the merged pull requests.
+          body: |
+            **目前只支持 LX06（固件 1.88.206 验证过），其他机型请用[家庭服务器版](https://github.com/coderzc/open-xiaoai-bridge/blob/main/docs/home-server/install.md)。**
+
+            安装和升级见[安装文档](https://github.com/coderzc/open-xiaoai-bridge/blob/main/docs/edge/install.md)。
+          generate_release_notes: true
           # The repository page shows this edition as the latest release.
           prerelease: false
           make_latest: 'true'

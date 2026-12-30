@@ -6,8 +6,7 @@
   <a href="https://github.com/coderzc/open-xiaoai-bridge/releases"><strong>下载</strong></a> ·
   <a href="docs/README.md">文档</a> ·
   <a href="https://www.bilibili.com/video/BV1DHcBz1Ex7">演示 ①</a> ·
-  <a href="https://www.bilibili.com/video/BV1UQQSBHEvg">演示 ②</a> ·
-  <a href="CHANGELOG.md">更新日志</a>
+  <a href="https://www.bilibili.com/video/BV1UQQSBHEvg">演示 ②</a>
 </p>
 
 <p align="center">
