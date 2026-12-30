@@ -91,7 +91,7 @@ async fn connect(c: &Config) -> Result<Socket> {
     let token = c.key("claw");
     let msg=format!("v3|{device}|gateway-client|backend|operator|operator.read,operator.write|{at}|{token}|{nonce}|linux|");
     let auth = json!({"id":device,"publicKey":B64.encode(public),"signature":B64.encode(key.sign(msg.as_bytes()).as_ref()),"signedAt":at,"nonce":nonce});
-    let connect=send(&mut ws,"connect",json!({"minProtocol":3,"maxProtocol":4,"client":{"id":"gateway-client","mode":"backend","version":"0.1.0","displayName":"XiaoAI Edge","platform":"linux","instanceId":Uuid::new_v4().to_string()},"locale":"zh-CN","role":"operator","caps":[],"scopes":["operator.read","operator.write"],"auth":{"token":token},"device":auth})).await?;
+    let connect=send(&mut ws,"connect",json!({"minProtocol":3,"maxProtocol":4,"client":{"id":"gateway-client","mode":"backend","version":"0.1.0","displayName":"XiaoAI Bridge Edge","platform":"linux","instanceId":Uuid::new_v4().to_string()},"locale":"zh-CN","role":"operator","caps":[],"scopes":["operator.read","operator.write"],"auth":{"token":token},"device":auth})).await?;
     loop {
         let r = receive(&mut ws).await?;
         if r["type"] == "res" && r["id"] == connect {

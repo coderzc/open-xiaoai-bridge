@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory() as tmp:
     key = Path(tmp) / "key.pem"
     subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt",
                     "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", key,
-                    "-subj", "/CN=XiaoAI Edge", "-addext", f"subjectAltName=IP:{ip}",
+                    "-subj", "/CN=XiaoAI Bridge Edge", "-addext", f"subjectAltName=IP:{ip}",
                     "-addext", "basicConstraints=critical,CA:FALSE", "-addext",
                     "extendedKeyUsage=serverAuth", "-days", "365", "-out", "speaker.pem"], check=True)
     cert = subprocess.check_output(["openssl", "x509", "-in", "speaker.pem", "-outform", "DER"])

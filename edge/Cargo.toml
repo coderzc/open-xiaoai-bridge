@@ -1,7 +1,7 @@
 [workspace]
 
 [package]
-name = "xiaoai-edge"
+name = "xiaoai-bridge-edge"
 edition = "2021"
 version = "0.1.0"
 rust-version = "1.88"

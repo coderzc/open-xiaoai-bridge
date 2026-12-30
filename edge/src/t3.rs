@@ -119,7 +119,7 @@ async fn connect(c: &Config) -> Result<Mcp<'_>> {
         version: "2025-06-18".into(),
         id: 0,
     };
-    let hello=m.rpc("initialize",json!({"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"xiaoai-edge","version":"0.1.0"}})).await?;
+    let hello=m.rpc("initialize",json!({"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"xiaoai-bridge-edge","version":"0.1.0"}})).await?;
     m.version = hello["protocolVersion"]
         .as_str()
         .ok_or("T3 协议版本错误")?

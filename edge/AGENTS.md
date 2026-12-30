@@ -17,7 +17,7 @@ done
 
 - 四个 Python 测试启动真实程序，用模拟的日志、`ubus` 和服务。它们都占用 9093 端口，**不能并行**，运行前先停掉手动启动的实例。
 - `smoke.py` 有严格的时间窗口，机器很忙时取消事件的断言可能偶尔失败，先单独重跑一次再判断。
-- 本机预览网页：在一个空目录里运行 `/path/to/edge/target/debug/xiaoai-edge --local-admin`，打开 <http://127.0.0.1:9093/>。设置会写在当前目录。
+- 本机预览网页：在一个空目录里运行 `/path/to/edge/target/debug/xiaoai-bridge-edge --local-admin`，打开 <http://127.0.0.1:9093/>。设置会写在当前目录。
 
 编译音箱用的程序，另外需要 Zig 0.13 和 libclang：
 

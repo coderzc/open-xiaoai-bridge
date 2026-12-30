@@ -9,7 +9,7 @@ import os
 import subprocess
 import time
 
-BINARY = Path(__file__).resolve().parent / "target/debug/xiaoai-edge"
+BINARY = Path(__file__).resolve().parent / "target/debug/xiaoai-bridge-edge"
 
 
 def request(path, token=None, body=None, method=None, expected=200, content="application/json"):

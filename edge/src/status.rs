@@ -17,7 +17,7 @@ pub fn record(message: impl Into<String>) {
         let line = message.clone();
         std::thread::spawn(move || {
             let _ = std::process::Command::new("logger")
-                .args(["-t", "xiaoai-edge", "-p", "3", &line])
+                .args(["-t", "xiaoai-bridge-edge", "-p", "3", &line])
                 .status();
         });
     }

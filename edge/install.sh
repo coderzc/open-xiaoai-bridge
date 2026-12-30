@@ -2,7 +2,7 @@
 # Install, update or remove the speaker edition. Run it on the speaker as root.
 #
 #   sh install.sh                     download the latest build and install it
-#   sh install.sh ./xiaoai-edge       install a local binary
+#   sh install.sh ./xiaoai-bridge-edge       install a local binary
 #   sh install.sh --new-login         create a new web password
 #   sh install.sh --uninstall         restore the previous startup, keep settings
 #   sh install.sh --uninstall --purge also delete settings
@@ -18,10 +18,10 @@ main) tag=edge-main ;;
 *) tag=edge-v$VERSION ;;
 esac
 DOWNLOAD_URL=${DOWNLOAD_URL:-https://github.com/coderzc/open-xiaoai-bridge/releases/download/$tag}
-ASSET=xiaoai-edge-armv7
-DIR=/data/xiaoai-edge
+ASSET=xiaoai-bridge-edge-armv7
+DIR=/data/xiaoai-bridge-edge
 BOOT=/data/init.sh
-BIN=$DIR/xiaoai-edge
+BIN=$DIR/xiaoai-bridge-edge
 
 say() { echo "==> $*"; }
 fail() {
@@ -30,7 +30,7 @@ fail() {
 }
 
 running() {
-    for pid in $(pidof xiaoai-edge || true); do
+    for pid in $(pidof xiaoai-bridge-edge || true); do
         [ "$(readlink "/proc/$pid/exe" | sed 's/ (deleted)$//')" = "$BIN" ] && echo "$pid"
     done
     true
@@ -112,7 +112,7 @@ fi
 grep -q "$BOOT" /etc/rc.local || fail "固件开机时不会执行 $BOOT，请先按 open-xiaoai 的教程刷机"
 command -v ubus >/dev/null || fail "找不到 ubus，这个固件不支持"
 
-tmp=/tmp/xiaoai-edge-install
+tmp=/tmp/xiaoai-bridge-edge-install
 rm -rf "$tmp"
 mkdir "$tmp"
 trap 'rm -rf "$tmp"' EXIT
@@ -172,12 +172,12 @@ cat >"$BOOT.tmp" <<'EOF'
 #!/bin/sh
 # Started by /etc/rc.local. Written by the open-xiaoai-bridge installer.
 umask 077
-cd /data/xiaoai-edge || exit
-for pid in $(pidof xiaoai-edge); do
-    [ "$(readlink "/proc/$pid/exe")" = "$PWD/xiaoai-edge" ] && exit 0
+cd /data/xiaoai-bridge-edge || exit
+for pid in $(pidof xiaoai-bridge-edge); do
+    [ "$(readlink "/proc/$pid/exe")" = "$PWD/xiaoai-bridge-edge" ] && exit 0
 done
 ulimit -c 0
-exec ./xiaoai-edge </dev/null >/dev/null 2>&1
+exec ./xiaoai-bridge-edge </dev/null >/dev/null 2>&1
 EOF
 chmod 700 "$BOOT.tmp"
 mv "$BOOT.tmp" "$BOOT"
@@ -189,7 +189,7 @@ start
 i=0
 until curl -s -o /dev/null http://127.0.0.1:9093/; do
     i=$((i + 1))
-    [ $i -le 20 ] || fail "服务没有启动，请在音箱上运行 cd $DIR && ./xiaoai-edge 查看原因"
+    [ $i -le 20 ] || fail "服务没有启动，请在音箱上运行 cd $DIR && ./xiaoai-bridge-edge 查看原因"
     sleep 1
 done
 ip=$(ip route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')

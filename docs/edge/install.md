@@ -39,14 +39,14 @@
 
 ### 音箱下载不了文件
 
-在电脑上从 [Releases](https://github.com/coderzc/open-xiaoai-bridge/releases) 下载 `xiaoai-edge-armv7` 和 `install.sh`，传到音箱再安装：
+在电脑上从 [Releases](https://github.com/coderzc/open-xiaoai-bridge/releases) 下载 `xiaoai-bridge-edge-armv7` 和 `install.sh`，传到音箱再安装：
 
 ```sh
-scp -O -o HostKeyAlgorithms=+ssh-rsa xiaoai-edge-armv7 install.sh root@音箱IP:/tmp/
-ssh -o HostKeyAlgorithms=+ssh-rsa root@音箱IP 'cd /tmp && sh install.sh ./xiaoai-edge-armv7; rm -f /tmp/xiaoai-edge-armv7 /tmp/install.sh'
+scp -O -o HostKeyAlgorithms=+ssh-rsa xiaoai-bridge-edge-armv7 install.sh root@音箱IP:/tmp/
+ssh -o HostKeyAlgorithms=+ssh-rsa root@音箱IP 'cd /tmp && sh install.sh ./xiaoai-bridge-edge-armv7; rm -f /tmp/xiaoai-bridge-edge-armv7 /tmp/install.sh'
 ```
 
-也可以用 `DOWNLOAD_URL` 指定镜像地址，该地址下要有 `xiaoai-edge-armv7` 和 `xiaoai-edge-armv7.sha256` 两个文件。
+也可以用 `DOWNLOAD_URL` 指定镜像地址，该地址下要有 `xiaoai-bridge-edge-armv7` 和 `xiaoai-bridge-edge-armv7.sha256` 两个文件。
 
 ## 版本号
 
@@ -103,7 +103,7 @@ curl -fsSL https://raw.githubusercontent.com/coderzc/open-xiaoai-bridge/main/edg
 
 | 位置 | 内容 |
 |---|---|
-| `/data/xiaoai-edge/` | 程序和全部设置，权限 0700 |
-| `/data/init.sh` | 开机启动脚本。原文件备份为 `/data/xiaoai-edge/init.client` |
+| `/data/xiaoai-bridge-edge/` | 程序和全部设置，权限 0700 |
+| `/data/init.sh` | 开机启动脚本。原文件备份为 `/data/xiaoai-bridge-edge/init.client` |
 
 不修改系统分区。

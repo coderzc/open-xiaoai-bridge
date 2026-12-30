@@ -66,7 +66,10 @@ async fn authorize(
         }
         return (
             StatusCode::UNAUTHORIZED,
-            [(header::WWW_AUTHENTICATE, "Basic realm=\"XiaoAI Edge\"")],
+            [(
+                header::WWW_AUTHENTICATE,
+                "Basic realm=\"XiaoAI Bridge Edge\"",
+            )],
         )
             .into_response();
     }

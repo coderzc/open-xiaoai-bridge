@@ -9,7 +9,7 @@
 
 ## 数据存在哪
 
-都在音箱的 `/data/xiaoai-edge/`，只有 root 能读：
+都在音箱的 `/data/xiaoai-bridge-edge/`，只有 root 能读：
 
 | 文件 | 内容 |
 |---|---|
@@ -44,10 +44,10 @@
 3. 把 `lan.json` 传到音箱并重启服务，网页密码会换成 `access.txt` 里的：
 
    ```sh
-   scp -O -o HostKeyAlgorithms=+ssh-rsa lan.json root@音箱IP:/data/xiaoai-edge/
-   ssh -o HostKeyAlgorithms=+ssh-rsa root@音箱IP 'chmod 600 /data/xiaoai-edge/lan.json; reboot'
+   scp -O -o HostKeyAlgorithms=+ssh-rsa lan.json root@音箱IP:/data/xiaoai-bridge-edge/
+   ssh -o HostKeyAlgorithms=+ssh-rsa root@音箱IP 'chmod 600 /data/xiaoai-bridge-edge/lan.json; reboot'
    ```
 
 4. 打开 `https://音箱IP:9443/`。证书是自签名的，首次访问时核对指纹。
 
-启用后 HTTP 会关闭。想两个都保留，在音箱上执行 `touch /data/xiaoai-edge/lan-http.enabled` 再重启。证书有效期一年，到期后重做一遍。
+启用后 HTTP 会关闭。想两个都保留，在音箱上执行 `touch /data/xiaoai-bridge-edge/lan-http.enabled` 再重启。证书有效期一年，到期后重做一遍。

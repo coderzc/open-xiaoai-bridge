@@ -13,7 +13,7 @@ from aiohttp import web, ClientSession
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 events = []
-binary = Path(__file__).resolve().parent / "target/debug/xiaoai-edge"
+binary = Path(__file__).resolve().parent / "target/debug/xiaoai-bridge-edge"
 
 
 async def mcp(request):

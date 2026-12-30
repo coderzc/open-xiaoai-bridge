@@ -8,7 +8,7 @@
 ALSA Capture（48 kHz，8 声道，S32）
   0–5 路麦克风，6–7 路播放回采
         │
-独立进程 xiaoai-edge --aec-worker
+独立进程 xiaoai-bridge-edge --aec-worker
   回声消除 → 判断是否有人说话
         │ FIFO（8 声道，S16）
 mipns-xiaomi（小爱语音前端，通过私有 ALSA 配置读取 FIFO）

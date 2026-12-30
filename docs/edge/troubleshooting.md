@@ -9,13 +9,13 @@
 3. 登录音箱，查看程序是否在运行：
 
    ```sh
-   pidof xiaoai-edge
+   pidof xiaoai-bridge-edge
    ```
 
    没有输出就手动启动，看它报什么错：
 
    ```sh
-   cd /data/xiaoai-edge && ./xiaoai-edge
+   cd /data/xiaoai-bridge-edge && ./xiaoai-bridge-edge
    ```
 
 ## 忘记密码
@@ -64,7 +64,7 @@ grep 'Killed process' /var/log/messages | tail
 请附上「设备 → 状态 → 排查信息」里的版本号、音箱机型和固件，以及相关日志：
 
 ```sh
-grep xiaoai-edge /tmp/log/messages | tail -50
+grep xiaoai-bridge-edge /tmp/log/messages | tail -50
 ```
 
 这些日志不包含你说的话。**不要上传 `edge-config.json`**，里面有明文密钥；也不要上传完整的系统日志，小爱自己的日志可能带有账号信息。

@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener, urlopen
 
-BINARY = Path(__file__).resolve().parent / "target/debug/xiaoai-edge"
+BINARY = Path(__file__).resolve().parent / "target/debug/xiaoai-bridge-edge"
 API = "http://127.0.0.1:9093/api/v1/admin/"
 
 

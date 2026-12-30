@@ -13,4 +13,4 @@ includes="$zig_lib/libc/include"
 export BINDGEN_EXTRA_CLANG_ARGS_armv7_unknown_linux_musleabihf="-nostdinc -I$includes/arm-linux-musl -I$includes/generic-musl -I$zig_lib/include"
 ./prepare-kws.sh
 cargo build --features neon,bundled-kws --locked --release --target "$target"
-file "target/$target/release/xiaoai-edge"
+file "target/$target/release/xiaoai-bridge-edge"
