@@ -46,11 +46,11 @@
 |---|---|---|
 | 程序装在哪 | 音箱里 | NAS、小主机或电脑，需要一直开着 |
 | 怎么设置 | 手机或电脑打开网页 | 修改 `config.py` |
-| 支持机型 | 目前只在 **LX06** 上验证过 | [open-xiaoai](https://github.com/idootop/open-xiaoai) 支持的机型 |
+| 支持机型 | 目前只在 **LX06** 上验证过 | [open-xiaoai](docs/open-xiaoai/repo-readme.md) 支持的机型 |
 | 可接入 | T3 Code、OpenClaw、OpenAI 兼容服务、自己写的脚本 | T3 Code、OpenClaw、OpenAI 兼容服务、QwenPaw、小智 AI |
 | 开始使用 | [快速开始](#内置版) | [快速开始](#家庭服务器版) |
 
-音箱是 LX06 就选内置版，其他机型先用家庭服务器版。两个版本都要求音箱已经[刷机并开启 SSH](https://github.com/idootop/open-xiaoai/blob/main/docs/flash.md)。
+音箱是 LX06 就选内置版，其他机型先用家庭服务器版。两个版本都要求音箱已经[刷机并开启 SSH](docs/open-xiaoai/flash.md)。
 
 ## 能做什么
 

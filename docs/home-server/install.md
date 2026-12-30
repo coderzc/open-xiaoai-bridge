@@ -5,9 +5,9 @@
 ## 前置步骤
 
 1. **🔧 刷机** — 更新小爱音箱固件，开启 SSH
-   - [刷机教程](https://github.com/idootop/open-xiaoai/blob/main/docs/flash.md)
+   - [刷机教程](../open-xiaoai/flash.md)
 2. **🛠️ 音箱补丁程序安装 Client** — 在音箱上运行 Rust Client 端
-   - [补丁程序安装教程](https://github.com/coderzc/open-xiaoai/blob/main/packages/client-rust/README.md)
+   - [补丁程序安装教程](../open-xiaoai/client-rust.md)
 
 ## 模型文件
 
