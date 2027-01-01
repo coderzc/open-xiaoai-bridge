@@ -107,6 +107,12 @@ docker compose up -d
 
 ## 文档
 
+Home Server 使用[豆包语音合成 3.0](https://docs.volcengine.com/docs/doubao-voice/seed-tts-3-0-http-streaming?lang=zh)：
+在 [config.py](home-server/config.py) 的 `tts.doubao` 中填写 `api_key`，将 OpenClaw 的 `tts_speaker` 设为已开通的音色 ID。
+`version="auto"` 默认按音色选择，`*_v3_uranus_bigtts` 使用 3.0，原有 1.0、2.0 配置不变。
+使用 3.0 复刻音色时请设 `version="3.0"`（对所有豆包播报生效），在 `v3_options.voice_settings` 中可选开启 `similarity_boost`。
+`stream=True` 边合成边播放；升级时需重新构建原生扩展或镜像。
+
 - 内置版：[安装](docs/edge/install.md) · [语音指令](docs/edge/voice-commands.md) · [接入 Agent](docs/edge/agents.md) · [换声音](docs/edge/tts.md) · [写脚本](docs/edge/scripts.md) · [排错](docs/edge/troubleshooting.md)
 - 家庭服务器版：[安装](docs/home-server/install.md) · [T3 Code](docs/home-server/t3-code.md) · [OpenClaw](docs/home-server/openclaw.md) · [小智 AI](docs/home-server/xiaozhi.md) · [常见问题](docs/home-server/troubleshooting.md)
 
