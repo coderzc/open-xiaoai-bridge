@@ -257,6 +257,27 @@ APP_CONFIG = {
             # 产品地址: https://www.volcengine.com/docs/6561/1871062
             "app_id": "xxxx",         # 你的 App ID
             "access_key": "xxxxxx",       # 你的 Access Key
+            # "auto"：按音色选择；"3.0"：强制使用 3.0（含已开通 3.0 的复刻音色）
+            "version": "auto",
+            "api_key": "",  # 仅豆包语音合成 3.0 需要
+            # 仅 3.0 生效，按需取消注释。复刻音色请填已开通 3.0 的 ID，并设 version="3.0"。
+            "v3_options": {
+                # "language_code": "auto",  # 语种或方言，如 zh-CN-x-sichuan（四川话）
+                # "enable_inline_tag": True,  # 解析文中的情绪、笑声等语音标签
+                # "enable_subtitle": False,  # 请求字幕时间戳；音箱只播音频，不显示字幕
+                # "text_normalization": True,  # 规范朗读数字、日期等
+                # "enable_markdown_filter": False,  # 解析 Markdown 格式
+                # "max_length_to_filter_parenthesis": 0,  # 过滤括号内不超过此字数的注释，0 不过滤
+                "voice_settings": {
+                    # "speed": 1.0,  # 语速 0.5~2.0；不填沿用调用方语速
+                    # "volume": 1.0,  # 音量倍率 0.5~2.0
+                    # "pitch": 0,  # 音高偏移，整数 -12~12
+                    # "instructions": ["温柔自然"],  # 表达指令列表
+                    # "similarity_boost": True,  # 仅复刻音色可用，增强声音相似度
+                    # "fidelity_boost": True,  # True 优先音质，False 优先缩短首包等待时间
+                    # "dialect_boost": False,  # 根据 instructions 第一条指令增强方言
+                },
+            },
             "default_speaker": "zh_female_vv_uranus_bigtts",  # 音色 https://www.volcengine.com/docs/6561/1257544?lang=zh
             "audio_format": "pcm",  # 推荐默认值：局域网稳定环境下首音更快、播放更顺
             "stream": True,  # 推荐默认值：边合成边播放，首音延迟更低

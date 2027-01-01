@@ -15,18 +15,37 @@ pub struct DoubaoStreamClient {
     access_key: String,
     resource_id: String,
     speaker: String,
-    api_url: String,
+    v3: Option<(String, String)>,
 }
 
 impl DoubaoStreamClient {
-    pub fn new(app_id: String, access_key: String, resource_id: String, speaker: String) -> Self {
+    pub fn new(app_id: String, access_key: String, resource_id: String, speaker: String, v3: Option<(String, String)>) -> Self {
         Self {
             app_id,
             access_key,
             resource_id,
             speaker,
-            api_url: DEFAULT_URL.to_string(),
+            v3,
         }
+    }
+
+    fn request(&self, client: &Client, payload: Value) -> Result<reqwest::RequestBuilder, String> {
+        if let Some((key, _)) = &self.v3 {
+            if matches!(self.speaker.as_str(), "" | "." | "..") {
+                return Err("Invalid Doubao voice ID".into());
+            }
+            let mut url = reqwest::Url::parse("https://voice.cn-beijing.volces.com/api/v3/text-to-speech")
+                .map_err(|e| e.to_string())?;
+            url.path_segments_mut().map_err(|_| "Invalid TTS URL")?
+                .push(&self.speaker).push("streaming");
+            return Ok(client.post(url).header("X-Api-Key", key).json(&payload));
+        }
+        Ok(client.post(DEFAULT_URL)
+            .header("X-Api-App-Id", &self.app_id)
+            .header("X-Api-Access-Key", &self.access_key)
+            .header("X-Api-Resource-Id", &self.resource_id)
+            .header("Connection", "keep-alive")
+            .json(&payload))
     }
 
     fn build_payload(
@@ -37,7 +56,18 @@ impl DoubaoStreamClient {
         speed: f32,
         context_texts: Option<Vec<String>>,
         emotion: Option<String>,
-    ) -> Value {
+    ) -> Result<Value, String> {
+        if let Some((_, options)) = &self.v3 {
+            let mut payload: Value = serde_json::from_str(options).map_err(|e| e.to_string())?;
+            let params = payload.as_object_mut().ok_or("Invalid v3_options")?;
+            params.insert("text".into(), json!(text));
+            params.insert("model_id".into(), json!("doubao-seed-tts-3.0"));
+            params.insert("output_format".into(), json!({"format": format, "sample_rate": sample_rate}));
+            let settings = params.entry("voice_settings").or_insert_with(|| json!({}))
+                .as_object_mut().ok_or("Invalid voice_settings")?;
+            settings.entry("speed").or_insert(json!(speed));
+            return Ok(payload);
+        }
         let additions = json!({
             "explicit_language": "zh",
             "disable_markdown_filter": true,
@@ -73,17 +103,31 @@ impl DoubaoStreamClient {
             req_params["model"] = json!("seed-tts-1.1");
         }
 
-        json!({
+        Ok(json!({
             "user": { "uid": "open-xiaoai-bridge" },
             "req_params": req_params,
-        })
+        }))
     }
 
     /// Parse one JSON line from the API response.
     /// Returns Some(audio_bytes) for data, None for final marker.
-    fn parse_line(line: &str) -> Result<Option<Vec<u8>>, String> {
+    fn parse_line(&self, line: &str) -> Result<Option<Vec<u8>>, String> {
         let data: Value =
             serde_json::from_str(line).map_err(|e| format!("JSON parse error: {}", e))?;
+
+        if self.v3.is_some() {
+            return match data["event"].as_str() {
+                Some("ready" | "alignment") => Ok(Some(Vec::new())),
+                Some("audio") => {
+                    let chunk = data["audio"].as_str().ok_or("Missing TTS audio")?;
+                    base64::Engine::decode(&base64::engine::general_purpose::STANDARD, chunk)
+                        .map(Some).map_err(|e| format!("TTS audio decode error: {e}"))
+                }
+                Some("final") => Ok(None),
+                Some("error") => Err(format!("Doubao TTS 3.0: {}", data["error"])),
+                event => Err(format!("Unexpected Doubao TTS event: {event:?}")),
+            };
+        }
 
         let code = data.get("code").and_then(|v| v.as_i64()).unwrap_or(0);
 
@@ -159,16 +203,8 @@ impl DoubaoStreamClient {
             .build()
             .map_err(|e| format!("Client build error: {}", e))?;
 
-        let payload = self.build_payload(text, format, sample_rate, speed, context_texts, emotion);
-
-        let response = client
-            .post(&self.api_url)
-            .header("X-Api-App-Id", &self.app_id)
-            .header("X-Api-Access-Key", &self.access_key)
-            .header("X-Api-Resource-Id", &self.resource_id)
-            .header("Content-Type", "application/json")
-            .header("Connection", "keep-alive")
-            .json(&payload)
+        let payload = self.build_payload(text, format, sample_rate, speed, context_texts, emotion)?;
+        let response = self.request(&client, payload)?
             .send()
             .await
             .map_err(|e| format!("HTTP request failed: {}", e))?;
@@ -189,6 +225,8 @@ impl DoubaoStreamClient {
         let mut lines = tokio::io::BufReader::new(stream_reader).lines();
         let mut ready_tx = ready_tx;
 
+        let mut finished = false;
+        let mut received_audio = false;
         while let Some(line) = lines
             .next_line()
             .await
@@ -197,7 +235,7 @@ impl DoubaoStreamClient {
             if line.is_empty() {
                 continue;
             }
-            let parsed_line = match Self::parse_line(&line) {
+            let parsed_line = match self.parse_line(&line) {
                 Ok(parsed_line) => parsed_line,
                 Err(err) => {
                     if let Some(tx_ready) = ready_tx.take() {
@@ -209,6 +247,7 @@ impl DoubaoStreamClient {
 
             match parsed_line {
                 Some(bytes) if !bytes.is_empty() => {
+                    received_audio = true;
                     if let Some(tx_ready) = ready_tx.take() {
                         let _ = tx_ready.send(Ok(()));
                     }
@@ -216,6 +255,7 @@ impl DoubaoStreamClient {
                         return Ok(());
                     }
                 }
+                Some(_) if self.v3.is_some() => continue,
                 Some(_) => {
                     if let Some(tx_ready) = ready_tx.take() {
                         let _ = tx_ready.send(Ok(()));
@@ -223,6 +263,10 @@ impl DoubaoStreamClient {
                     continue;
                 }
                 None => {
+                    finished = true;
+                    if self.v3.is_some() && !received_audio {
+                        break;
+                    }
                     if let Some(tx_ready) = ready_tx.take() {
                         let _ = tx_ready.send(Ok(()));
                     }
@@ -231,6 +275,9 @@ impl DoubaoStreamClient {
             }
         }
 
+        if self.v3.is_some() && (!finished || !received_audio) {
+            return Err("Doubao TTS 3.0: missing audio or final event".into());
+        }
         if let Some(tx_ready) = ready_tx.take() {
             let _ = tx_ready.send(Err("TTS synthesis returned empty stream".to_string()));
         }
@@ -261,16 +308,8 @@ impl DoubaoStreamClient {
             .build()
             .map_err(|e| format!("Client build error: {}", e))?;
 
-        let payload = self.build_payload(text, format, sample_rate, speed, context_texts, emotion);
-
-        let response = client
-            .post(&self.api_url)
-            .header("X-Api-App-Id", &self.app_id)
-            .header("X-Api-Access-Key", &self.access_key)
-            .header("X-Api-Resource-Id", &self.resource_id)
-            .header("Content-Type", "application/json")
-            .header("Connection", "keep-alive")
-            .json(&payload)
+        let payload = self.build_payload(text, format, sample_rate, speed, context_texts, emotion)?;
+        let response = self.request(&client, payload)?
             .send()
             .await
             .map_err(|e| format!("HTTP request failed: {}", e))?;
@@ -288,6 +327,8 @@ impl DoubaoStreamClient {
         let mut lines = tokio::io::BufReader::new(stream_reader).lines();
         let mut all_data = Vec::new();
 
+        let mut finished = false;
+        let mut received_audio = false;
         while let Some(line) = lines
             .next_line()
             .await
@@ -296,19 +337,72 @@ impl DoubaoStreamClient {
             if line.is_empty() {
                 continue;
             }
-            match Self::parse_line(&line)? {
+            match self.parse_line(&line)? {
                 Some(bytes) if !bytes.is_empty() => {
+                    received_audio = true;
                     all_data.extend_from_slice(&bytes);
                 }
                 Some(_) => continue,
-                None => break,
+                None => {
+                    finished = true;
+                    break;
+                }
             }
         }
 
+        if self.v3.is_some() && (!finished || !received_audio) {
+            return Err("Doubao TTS 3.0: missing audio or final event".into());
+        }
         if all_data.is_empty() {
             return Err("TTS synthesis returned empty audio".to_string());
         }
 
         Ok(all_data)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn v3_clone_request_and_events() {
+        let options = json!({"language_code":"auto","voice_settings":{
+            "similarity_boost":true,"fidelity_boost":false
+        }});
+        let client = DoubaoStreamClient::new(
+            String::new(), String::new(), "doubao-seed-tts-3.0".into(),
+            "S_test".into(), Some(("test-key".into(), options.to_string())),
+        );
+        let body = client.build_payload("测试", "pcm", 24000, 1.25, None, None).unwrap();
+        assert_eq!(body["voice_settings"]["speed"], 1.25);
+        assert_eq!(body["voice_settings"]["similarity_boost"], true);
+        assert_eq!(body["voice_settings"]["fidelity_boost"], false);
+        assert_eq!(body["output_format"]["sample_rate"], 24000);
+        let request = client.request(&Client::new(), body).unwrap().build().unwrap();
+        assert_eq!(request.url().path(), "/api/v3/text-to-speech/S_test/streaming");
+        assert_eq!(request.headers()["X-Api-Key"], "test-key");
+        assert!(!request.headers().contains_key("X-Api-Access-Key"));
+        for event in ["ready", "alignment"] {
+            assert_eq!(client.parse_line(&json!({"event":event}).to_string()).unwrap(), Some(vec![]));
+        }
+        assert_eq!(client.parse_line(r#"{"event":"audio","audio":"AQI="}"#).unwrap(), Some(vec![1, 2]));
+        assert_eq!(client.parse_line(r#"{"event":"final"}"#).unwrap(), None);
+        assert!(client.parse_line(r#"{"event":"error","error":{"code":"denied"}}"#).unwrap_err().contains("denied"));
+        assert!(client.parse_line(r#"{"event":"audio","audio":"!"}"#).is_err());
+    }
+
+    #[test]
+    fn legacy_request_and_events() {
+        let client = DoubaoStreamClient::new(
+            "app".into(), "key".into(), "seed-icl-2.0".into(), "S_test".into(), None,
+        );
+        let body = client.build_payload("测试", "mp3", 24000, 1.0, None, None).unwrap();
+        assert_eq!(body["req_params"]["speaker"], "S_test");
+        let request = client.request(&Client::new(), body).unwrap().build().unwrap();
+        assert_eq!(request.url().as_str(), DEFAULT_URL);
+        assert_eq!(request.headers()["X-Api-Resource-Id"], "seed-icl-2.0");
+        assert_eq!(client.parse_line(r#"{"code":0,"data":"AQI="}"#).unwrap(), Some(vec![1, 2]));
+        assert_eq!(client.parse_line(r#"{"code":20000000}"#).unwrap(), None);
     }
 }

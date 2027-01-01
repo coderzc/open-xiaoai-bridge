@@ -434,11 +434,6 @@ class APIServer:
             resource_id = data.get("resource_id") or tts_config.get("resource_id")
             resource_id_for_log = resource_id or "<auto>"
 
-            if not all([app_id, access_key]):
-                return web.json_response(
-                    {"success": False, "error": "Doubao TTS credentials not configured. Provide app_id and access_key in request or config.py"},
-                    status=400
-                )
 
             speaker_id = data.get("speaker_id") or data.get("speaker") or tts_config.get("default_speaker") or "zh_female_shuangkuaisisi_moon_bigtts"
             speed = float(data.get("speed", 1.0))
@@ -454,12 +449,13 @@ class APIServer:
                 )
 
             # Create TTS instance (auto-detects resource_id if not provided)
-            tts = DoubaoTTS(
-                app_id=app_id,
-                access_key=access_key,
-                resource_id=resource_id,
-                speaker=speaker_id,
-            )
+            try:
+                tts = DoubaoTTS.for_playback(
+                    {**tts_config, "app_id": app_id, "access_key": access_key},
+                    speaker_id, resource_id=resource_id,
+                )
+            except ValueError as exc:
+                return web.json_response({"success": False, "error": str(exc)}, status=400)
             resolved_format = tts.resolve_audio_format(text)
             resource_id_for_log = tts.resource_id
             logger.info(
@@ -476,10 +472,7 @@ class APIServer:
                     )
                     await play_fn(
                         text,
-                        app_id=app_id,
-                        access_key=access_key,
-                        resource_id=tts.resource_id,
-                        speaker=speaker_id,
+                        **tts.playback_args(),
                         speed=speed,
                         format=resolved_format,
                         sample_rate=24000,
@@ -500,10 +493,7 @@ class APIServer:
                     )
                     await play_fn(
                         text,
-                        app_id=app_id,
-                        access_key=access_key,
-                        resource_id=tts.resource_id,
-                        speaker=speaker_id,
+                        **tts.playback_args(),
                         speed=speed,
                         format=resolved_format,
                         sample_rate=24000,

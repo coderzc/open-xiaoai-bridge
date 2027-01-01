@@ -466,6 +466,7 @@ class DoubaoTTS:
         audio_format: str = None,
     ):
         self.app_id = app_id
+        self.v3 = None
         self.access_key = access_key
         self.speaker = speaker
         self.api_url = api_url
@@ -489,6 +490,35 @@ class DoubaoTTS:
             )
         except Exception:
             self.auto_pcm_max_chars = self.DEFAULT_AUTO_PCM_MAX_CHARS
+
+    @classmethod
+    def for_playback(cls, config: dict, speaker: str, *, resource_id=None):
+        """自动模式按本次播报音色选版本，避免不同 Agent 相互影响。"""
+        version = config.get("version", "auto")
+        if version not in ("auto", "3.0"):
+            raise ValueError("tts.doubao.version must be auto or 3.0")
+        if version == "3.0" or speaker.endswith("_v3_uranus_bigtts"):
+            resource_id = "doubao-seed-tts-3.0"
+        tts = cls(config.get("app_id") or "", config.get("access_key") or "",
+                  resource_id=resource_id, speaker=speaker)
+        if tts.resource_id == "doubao-seed-tts-3.0":
+            key = (config.get("api_key") or "").strip()
+            if not key:
+                raise ValueError("Doubao TTS 3.0 requires tts.doubao.api_key")
+            options = config.get("v3_options", {})
+            if not isinstance(options, dict) or not isinstance(options.get("voice_settings", {}), dict):
+                raise ValueError("v3_options and voice_settings must be dictionaries")
+            tts.v3 = (key, json.dumps(options, allow_nan=False))
+        elif not tts.app_id or not tts.access_key:
+            raise ValueError("Doubao TTS requires app_id and access_key")
+        return tts
+
+    def playback_args(self) -> dict:
+        args = dict(app_id=self.app_id, access_key=self.access_key,
+                    speaker=self.speaker, resource_id=self.resource_id)
+        if self.v3:
+            args.update(app_id="", access_key="", v3=self.v3)
+        return args
 
     @classmethod
     def _detect_resource_id(cls, speaker: str) -> str:

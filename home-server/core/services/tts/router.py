@@ -88,29 +88,18 @@ class TTSRouter:
         playback_token: int | None,
     ) -> None:
         tts_config = ConfigManager.instance().get_app_config("tts.doubao", {})
-        app_id = tts_config.get("app_id")
-        access_key = tts_config.get("access_key")
-        if not app_id or not access_key:
-            raise ValueError("Doubao TTS credentials are not configured")
 
         speaker_id = (
             tts_speaker
             if tts_speaker and tts_speaker != cls.XIAOAI_TTS_SPEAKER
             else tts_config.get("default_speaker", "zh_female_xiaohe_uranus_bigtts")
         )
-        tts = DoubaoTTS(
-            app_id=app_id,
-            access_key=access_key,
-            speaker=speaker_id,
-        )
+        tts = DoubaoTTS.for_playback(tts_config, speaker_id)
         resolved_format = tts.resolve_audio_format(text)
         if tts_config.get("stream", False):
             await open_xiaoai_server.tts_stream_play(
                 text,
-                app_id=app_id,
-                access_key=access_key,
-                resource_id=tts.resource_id,
-                speaker=speaker_id,
+                **tts.playback_args(),
                 speed=tts_speed,
                 format=resolved_format,
                 sample_rate=24000,
@@ -119,10 +108,7 @@ class TTSRouter:
         else:
             await open_xiaoai_server.tts_play(
                 text,
-                app_id=app_id,
-                access_key=access_key,
-                resource_id=tts.resource_id,
-                speaker=speaker_id,
+                **tts.playback_args(),
                 speed=tts_speed,
                 format=resolved_format,
                 sample_rate=24000,
