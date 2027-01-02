@@ -6,6 +6,8 @@ class __GlobalStream:
     def __init__(self):
         self.readers = {}
         self.on_output_data = None
+        # Count of mic samples fed in, for echo-contamination hangover bookkeeping.
+        self.samples = 0
 
     def register_reader(self, reader):
         if reader.id not in self.readers:
@@ -16,6 +18,7 @@ class __GlobalStream:
             del self.readers[reader.id]
 
     def input(self, data: bytes) -> None:
+        self.samples += len(data) // 2
         for key in self.readers:
             self.readers[key].input(data)
 

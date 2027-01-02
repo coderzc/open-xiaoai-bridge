@@ -8,6 +8,7 @@ import open_xiaoai_server
 from core.services.tts.doubao import DoubaoTTS
 from core.services.tts.mlx_audio import MLXAudioTTS
 from core.services.tts.openai import PLAYBACK_SUPPORTED_FORMATS, OpenAITTS
+from core.services.tts.playback_stop import is_playback_stopped
 from core.utils.config import ConfigManager
 from core.utils.logger import logger
 
@@ -72,6 +73,14 @@ class TTSRouter:
                 tts_speaker=tts_speaker,
             )
         except Exception as exc:
+            if is_playback_stopped(playback_token):
+                # Barge-in stopped this playback on purpose; do not replay
+                # the reply with the fallback voice.
+                logger.info(
+                    f"[{log_prefix}] Playback stopped by barge-in "
+                    f"(token={playback_token}); skipping fallback"
+                )
+                return
             logger.error(
                 f"[{log_prefix}] Error playing response with TTS: "
                 f"{type(exc).__name__}: {exc}"
