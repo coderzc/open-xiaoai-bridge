@@ -6,7 +6,9 @@ Provides endpoints to play text/audio remotely
 import asyncio
 import json
 import os
+import re
 import tempfile
+import time
 from collections.abc import Coroutine
 from typing import Any
 
@@ -36,6 +38,10 @@ class APIServer:
         self.app.router.add_post("/api/play/url", self.handle_play_url)
         self.app.router.add_post("/api/play/file", self.handle_play_file)
         self.app.router.add_get("/api/status", self.handle_get_status)
+        self.app.router.add_get("/api/player_state", self.handle_player_state)
+        self.app.router.add_get("/api/player_wait_prepared", self.handle_player_wait_prepared)
+        self.app.router.add_get("/api/volume", self.handle_volume)
+        self.app.router.add_post("/api/volume", self.handle_volume)
         self.app.router.add_post("/api/wakeup", self.handle_wakeup)
         self.app.router.add_post("/api/interrupt", self.handle_stop)
         self.app.router.add_get("/api/health", self.handle_health)
@@ -314,6 +320,137 @@ class APIServer:
                 {"success": False, "error": str(e)},
                 status=500
             )
+
+    async def handle_player_state(self, request: web.Request) -> web.Response:
+        """Synchronous mediaplayer state for whole-house sync calibration.
+
+        GET /api/player_state        -> mphelper mute_stat only (fast polling)
+        GET /api/player_state?full=1 -> also returns device serial number (cached by caller)
+        """
+        try:
+            speaker = get_speaker()
+            if not speaker:
+                return web.json_response(
+                    {"success": False, "error": "Speaker not initialized"},
+                    status=503
+                )
+            full = request.query.get("full") == "1"
+            cmd = "mphelper mute_stat 2>/dev/null"
+            if full:
+                cmd = "echo __SN__; micocfg_sn 2>/dev/null; echo __STATE__; " + cmd
+            res = await speaker.run_shell(cmd, timeout=1500)
+            stdout = res.stdout or ""
+            sn = ""
+            state_text = stdout
+            if full:
+                state_text = stdout.split("__STATE__", 1)[-1]
+                sn_part = stdout.split("__STATE__", 1)[0]
+                sn = sn_part.replace("__SN__", "").strip().splitlines()[0].strip() if sn_part.replace("__SN__", "").strip() else ""
+            m = re.search(r"(?:^|\n)\s*(-?\d+)\s*(?:\n|$)", state_text)
+            code = int(m.group(1)) if m else -1
+            state = "playing" if code == 1 else ("paused" if code == 2 else "idle")
+            data = {"state": state, "playing": code == 1, "mute_code": code}
+            if full:
+                data["sn"] = sn
+            return web.json_response({"success": True, "data": data})
+        except Exception as e:
+            logger.error(f"[APIServer] Error reading player state: {e}")
+            return web.json_response(
+                {"success": False, "error": str(e)},
+                status=500
+            )
+
+    async def handle_player_wait_prepared(self, request: web.Request) -> web.Response:
+        """Wait until a NEW mediaplayer `handle_play_prepared_event` appears.
+
+        The mediaplayer's mphelper/status flags turn playing at alarmstart,
+        significantly before audio is actually prepared. This endpoint watches
+        the device syslog line emitted at real prepared time, so callers can
+        measure the actual startup latency without relying on the early flag.
+        """
+        try:
+            speaker = get_speaker()
+            if not speaker:
+                return web.json_response(
+                    {"success": False, "error": "Speaker not initialized"},
+                    status=503
+                )
+            try:
+                timeout_ms = int(request.query.get("timeout_ms", "1800"))
+            except Exception:
+                timeout_ms = 1800
+            timeout_ms = max(300, min(5000, timeout_ms))
+            loops = max(4, min(160, int(timeout_ms / 50)))
+            script = (
+                "cur=$(tail -n 250 /var/log/messages | grep handle_play_prepared_event | tail -1); "
+                "i=0; while [ $i -lt %d ]; do "
+                "nxt=$(tail -n 250 /var/log/messages | grep handle_play_prepared_event | tail -1); "
+                "if [ -n \"$nxt\" ] && [ \"$nxt\" != \"$cur\" ]; then echo __PREPARED__; echo \"$nxt\"; exit 0; fi; "
+                "sleep 0.015; i=$((i+1)); done; echo __TIMEOUT__"
+            ) % loops
+            t0 = time.time()
+            res = await speaker.run_shell(script, timeout=timeout_ms + 1500)
+            text = res.stdout or ""
+            changed = "__PREPARED__" in text
+            line = ""
+            if changed:
+                parts = text.split("__PREPARED__", 1)[1].strip().splitlines()
+                line = parts[0].strip() if parts else ""
+            return web.json_response({
+                "success": True,
+                "data": {
+                    "changed": changed,
+                    "line": line,
+                    "elapsed_ms": round((time.time() - t0) * 1000.0, 1),
+                    "exit_code": getattr(res, "exit_code", -1),
+                }
+            })
+        except Exception as e:
+            logger.error(f"[APIServer] Error waiting for prepared: {e}")
+            return web.json_response(
+                {"success": False, "error": str(e)},
+                status=500
+            )
+
+    async def handle_volume(self, request: web.Request) -> web.Response:
+        """Read or set mediaplayer volume (0-100 percentage scale)."""
+        try:
+            speaker = get_speaker()
+            if not speaker:
+                return web.json_response(
+                    {"success": False, "error": "Speaker not initialized"},
+                    status=503
+                )
+            target = None
+            if request.method == "POST":
+                data = await request.json()
+                try:
+                    target = int(data.get("volume"))
+                except Exception:
+                    target = None
+                if target is None or target < 0 or target > 100:
+                    return web.json_response(
+                        {"success": False, "error": "volume must be 0-100"}, status=400)
+            if target is None:
+                script = "ubus call mediaplayer get_media_volume 2>&1"
+            else:
+                script = (
+                    "ubus call mediaplayer player_set_volume '{\"volume\":%d}' 2>&1; "
+                    "ubus call mediaplayer get_media_volume 2>&1"
+                ) % target
+            t0 = time.time()
+            res = await speaker.run_shell(script, timeout=1800)
+            text = res.stdout or ""
+            m = re.search(r'"volume"\s*:\s*(\d+)', text)
+            raw = int(m.group(1)) if m else None
+            return web.json_response({
+                "success": raw is not None,
+                "data": {"volume_raw": raw, "set_percent": target,
+                         "elapsed_ms": round((time.time() - t0) * 1000.0, 1)},
+            })
+        except Exception as e:
+            logger.error(f"[APIServer] Error reading/setting volume: {e}")
+            return web.json_response({"success": False, "error": str(e)}, status=500)
 
     async def handle_wakeup(self, request: web.Request) -> web.Response:
         """
