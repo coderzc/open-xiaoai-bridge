@@ -20,7 +20,7 @@ import os
 
 import open_xiaoai_server
 
-from core.ref import get_speaker, get_vad
+from core.ref import get_kws, get_speaker, get_vad, get_xiaoai
 from core.utils.config import ConfigManager
 
 _NOTIFY_SOUND_PATH = os.path.join(
@@ -87,6 +87,9 @@ class ExternalConversationController:
         self._loop: asyncio.AbstractEventLoop | None = None
         # Playback token for the current TTS session
         self._playback_token: int | None = None
+        # Set when interrupted by barge-in: suppresses goodbye hook.
+        self._skip_after_wakeup = False
+        self._barge_watch_open = False
 
     # ---- config helpers ----
 
@@ -150,9 +153,14 @@ class ExternalConversationController:
         if not self.active:
             return
         self.active = False
+        self._skip_after_wakeup = True
+        if getattr(self, "_barge_watch_open", False):
+            self._end_barge_watch()
         self._cancel_vad_future()
         self._cancel_xiaoai_asr_future()
         if self._playback_token is not None:
+            from core.services.tts.playback_stop import mark_playback_stopped
+            mark_playback_stopped(self._playback_token)
             open_xiaoai_server.stop_tts_playback(self._playback_token)
             self._playback_token = None
         if self.uses_xiaoai_asr():
@@ -214,6 +222,43 @@ class ExternalConversationController:
         else:
             await self._play_send_sound()
         return True
+
+    def barge_in_ready(self) -> bool:
+        """True when route-A barge-in can keep recording during TTS.
+
+        Requires the loopback reference to be configured, live, and echo
+        cancellation active. If anything is missing we fall back to the old
+        behaviour: stop the mic before TTS and keep KWS paused.
+        """
+        try:
+            barge = self.config.get_app_config("barge_in", {}) or {}
+            if not bool(barge.get("enabled", True)):
+                return False
+            if not bool(barge.get("echo_reference", True)):
+                return False
+            xiaoai = get_xiaoai()
+            return bool(xiaoai and xiaoai.barge_in_ready())
+        except Exception as exc:
+            logger.debug(
+                f"barge_in_ready check failed: {exc}", module=self.LOG_MODULE
+            )
+            return False
+
+    def _begin_barge_watch(self):
+        self._barge_watch_open = True
+        kws = get_kws()
+        if kws:
+            kws.resume_for_barge()
+        logger.debug(
+            "Barge-in watch enabled during TTS (recording kept active)",
+            module=self.LOG_MODULE,
+        )
+
+    def _end_barge_watch(self):
+        self._barge_watch_open = False
+        kws = get_kws()
+        if kws:
+            kws.pause_after_barge()
 
     async def _run_one_turn_with_local_asr(self) -> str:
         """Execute a single conversation turn.
@@ -278,10 +323,28 @@ class ExternalConversationController:
         #    enough for TTS echo to fade. After starting recording, we wait
         #    for silence to ensure any residual echo or buffered audio clears.
         #    VAD.resume() resets all state, so speech detection starts clean.
-        await self._stop_recording()
-        await self._play_tts(str(response))
+        barge_ready = self.barge_in_ready()
+        if barge_ready:
+            # Route A: keep arecord alive so mic + loopback keep streaming
+            # into the AEC while TTS plays; KWS can be woken by a real
+            # near-end wake word and stop this playback immediately.
+            self._begin_barge_watch()
+        else:
+            # Legacy fallback: mic off during TTS/notify, KWS paused.
+            await self._stop_recording()
+        try:
+            await self._play_tts(str(response))
+        finally:
+            if barge_ready:
+                self._end_barge_watch()
+        if not self.active:
+            # Interrupted by barge-in: skip notify/restart/goodbye.
+            return "exit"
         await self._play_notify()
-        await self._start_recording()
+        if not self.active:
+            return "exit"
+        if not barge_ready:
+            await self._start_recording()
         logger.debug("Recording started, waiting for silence...", module=self.LOG_MODULE)
         await self._wait_for_silence(vad)
         logger.debug("Ready to listen", module=self.LOG_MODULE)
@@ -313,10 +376,23 @@ class ExternalConversationController:
                 await speaker.play(text="抱歉，我没有收到回复")
             return "continue"
 
-        await self._stop_recording()
-        await self._play_tts(str(response))
+        barge_ready = self.barge_in_ready()
+        if barge_ready:
+            self._begin_barge_watch()
+        else:
+            await self._stop_recording()
+        try:
+            await self._play_tts(str(response))
+        finally:
+            if barge_ready:
+                self._end_barge_watch()
+        if not self.active:
+            return "exit"
         await self._play_notify()
-        await self._start_recording()
+        if not self.active:
+            return "exit"
+        if not barge_ready:
+            await self._start_recording()
         logger.debug("Ready for next XiaoAI native ASR round", module=self.LOG_MODULE)
         return "continue"
 
@@ -527,6 +603,12 @@ class ExternalConversationController:
                 playback_token=self._playback_token,
             )
         except Exception as exc:
+            if not self.active:
+                logger.info(
+                    f"TTS playback stopped by barge-in: {exc}",
+                    module=self.LOG_MODULE,
+                )
+                return
             logger.error(
                 f"TTS playback error: {exc}",
                 module=self.LOG_MODULE,
@@ -572,6 +654,12 @@ class ExternalConversationController:
         (e.g. an IndexError while parsing session_key) never tears down the
         conversation exit flow.
         """
+        if getattr(self, "_skip_after_wakeup", False):
+            logger.debug(
+                "after_wakeup skipped (session interrupted by barge-in)",
+                module=self.LOG_MODULE,
+            )
+            return
         after_wakeup = self.config.get_app_config("wakeup.after_wakeup")
         if after_wakeup:
             speaker = get_speaker()
